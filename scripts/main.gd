@@ -77,6 +77,7 @@ func _make_resident(person_name: String, home_id: int, shirt: Color, bed_side: i
 		"action": "Waking up",
 		"mode": "idle",
 		"timer": 0.0,
+		"decision_delay": randf_range(3.0, 8.0),
 		"step": 0.0,
 		"sleeping": false,
 		"trade_partner": -1,
@@ -233,6 +234,10 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 		_arrive_at_destination(index)
 		return
 
+	if float(person.decision_delay) > 0.0:
+		person.decision_delay = maxf(0.0, float(person.decision_delay) - game_minutes)
+		return
+
 	var hour := int(sim_minutes / 60.0)
 	if hour >= 21 or hour < 6 or float(person.energy) < 24.0:
 		_start_sleep(index)
@@ -242,7 +247,9 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 		_start_need_action(index, "eat")
 	elif float(person.energy) < 38.0:
 		_start_need_action(index, "rest")
-	elif hour >= 18 and hour < 21 and randf() < 0.18:
+	elif hour >= 8 and hour < 18 and _surplus_cargo() != "" and randf() < 0.025:
+		_start_market_trip(index)
+	elif hour >= 18 and hour < 21 and randf() < 0.04:
 		_start_neighbor_visit(index)
 	else:
 		_start_work(index)
@@ -274,6 +281,23 @@ func _start_neighbor_visit(index: int) -> void:
 	person.mode = "moving"
 	person.action = "Visiting the other home"
 	person.target = Vector2(target_home.position.x + 210.0, target_home.position.y + 245.0)
+
+func _surplus_cargo() -> String:
+	for resource in ["food", "water", "wood"]:
+		if int(stocks[resource]) > int(STOCK_TARGETS[resource]) + 1:
+			return resource
+	return ""
+
+func _start_market_trip(index: int) -> void:
+	var person: Dictionary = residents[index]
+	var cargo := _surplus_cargo()
+	if cargo == "":
+		return
+	person.cargo = cargo
+	person.sleeping = false
+	person.mode = "moving"
+	person.action = "Selling surplus at market"
+	person.target = MARKET_POSITION + Vector2(-30.0, 22.0)
 
 func _start_work(index: int) -> void:
 	var person: Dictionary = residents[index]
@@ -311,6 +335,19 @@ func _arrive_at_destination(index: int) -> void:
 	if mode == "moving" and (String(person.action) == "Returning home" or String(person.action) == "Heading home"):
 		person.mode = "idle"
 		person.action = "At home"
+		person.decision_delay = 10.0
+		return
+	if mode == "moving" and String(person.action) == "Selling surplus at market":
+		var cargo := String(person.cargo)
+		if cargo != "" and int(stocks[cargo]) > int(STOCK_TARGETS[cargo]) + 1:
+			stocks[cargo] -= 1
+			person.wallet = int(person.wallet) + 3
+			_log_event("%s sells surplus %s." % [String(person.name), cargo])
+		else:
+			_log_event("The market has no surplus %s to buy." % cargo)
+		person.mode = "sell"
+		person.action = "At market"
+		person.timer = 6.0
 		return
 	if mode == "eat":
 		if int(stocks.food) > 0:
@@ -384,9 +421,12 @@ func _finish_activity(index: int) -> void:
 		person.cargo = ""
 		person.action = "Returning home"
 		person.mode = "moving"
+		var home := _home_rect(int(person.home))
+		person.target = Vector2(home.position.x + HOUSE_SIZE.x * 0.5, home.position.y + HOUSE_SIZE.y + 18.0)
 	elif mode == "eat" or mode == "drink" or mode == "rest":
 		person.mode = "idle"
 		person.action = "At home"
+		person.decision_delay = 10.0
 	elif mode == "idle":
 		person.action = "At home"
 	else:
