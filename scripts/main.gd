@@ -10,6 +10,7 @@ const MARKET_POSITION := Vector2(900, 475)
 const STOCK_TARGETS := {"food": 14, "water": 10, "wood": 8}
 const WALK_SPEED := 78.0
 const RESIDENT_ATLAS := preload("res://assets/residents.svg")
+const HOME_INTERIOR := preload("res://assets/open_home.svg")
 
 var residents: Array[Dictionary] = []
 var stocks := {"food": 12, "water": 8, "wood": 10}
@@ -272,7 +273,10 @@ func _start_need_action(index: int, need: String) -> void:
 	person.sleeping = false
 	person.mode = need
 	person.action = "Getting a meal" if need == "eat" else "Getting water"
-	person.target = Vector2(home.position.x + 350.0, home.position.y + 216.0)
+	if need == "rest":
+		person.target = home.position + Vector2(198.0, 210.0)
+	else:
+		person.target = home.position + Vector2(350.0, 152.0)
 
 func _start_neighbor_visit(index: int) -> void:
 	var person: Dictionary = residents[index]
@@ -614,72 +618,16 @@ func _draw_work_areas() -> void:
 
 func _draw_home(home_id: int) -> void:
 	var home := _home_rect(home_id)
-	var trim := Color("#766246") if home_id == 0 else Color("#625944")
-	var floor := Color("#c7b998") if home_id == 0 else Color("#bdb392")
-	# Foundation and visible floor tiles
-	draw_rect(home.grow(10.0), Color("#28342d"))
-	draw_rect(home, floor)
-	for y in range(int(home.position.y + 5), int(home.end.y - 5), 19):
-		for x in range(int(home.position.x + 5), int(home.end.x - 5), 25):
-			var tile := Color("#cfc1a1") if int((x + y) / 25) % 2 == 0 else Color("#c4b491")
-			draw_rect(Rect2(x, y, 24, 18), tile)
-			draw_line(Vector2(x, y + 18), Vector2(x + 24, y + 18), Color("#ac9c7b"), 1.0)
-	# Back wall, exposed side walls, and roofless partition
-	draw_rect(Rect2(home.position.x - 5, home.position.y - 8, home.size.x + 10, 11), Color("#594836"))
-	draw_rect(Rect2(home.position.x - 2, home.position.y - 5, home.size.x + 4, 4), Color("#a58a61"))
-	draw_rect(Rect2(home.position.x - 6, home.position.y, 8, home.size.y), trim)
-	draw_rect(Rect2(home.end.x - 2, home.position.y, 8, home.size.y), trim)
-	var divider_x := home.position.x + 245.0
-	draw_rect(Rect2(divider_x, home.position.y + 4, 7, 92), trim)
-	draw_rect(Rect2(divider_x, home.position.y + 125, 7, 165), trim)
-	draw_rect(Rect2(divider_x + 2, home.position.y + 98, 13, 27), Color("#b39a70"))
-	# Sleeping space and one shared double bed
-	var bed := home.position + Vector2(122, 98)
-	draw_rect(Rect2(bed.x - 46, bed.y - 30, 92, 62), Color("#594a37"))
-	draw_rect(Rect2(bed.x - 41, bed.y - 25, 82, 52), Color("#e0d7c2"))
-	draw_rect(Rect2(bed.x - 36, bed.y - 20, 30, 14), Color("#f3ead6"))
-	draw_rect(Rect2(bed.x + 6, bed.y - 20, 30, 14), Color("#f3ead6"))
-	draw_rect(Rect2(bed.x - 37, bed.y - 2, 35, 24), Color("#71867c") if home_id == 0 else Color("#7e7888"))
-	draw_rect(Rect2(bed.x + 2, bed.y - 2, 35, 24), Color("#6b7e79") if home_id == 0 else Color("#817887"))
-	draw_line(Vector2(bed.x, bed.y - 1), Vector2(bed.x, bed.y + 21), Color("#d3c7ad"), 2.0)
-	# Wash basin and storage
-	draw_rect(Rect2(home.position + Vector2(18, 20), Vector2(72, 48)), Color("#77776d"))
-	draw_rect(Rect2(home.position + Vector2(24, 25), Vector2(59, 36)), Color("#c8cabc"))
-	draw_rect(Rect2(home.position + Vector2(40, 34), Vector2(29, 19)), Color("#76918b"))
-	draw_rect(Rect2(home.position + Vector2(150, 24), Vector2(59, 40)), Color("#6b5740"))
-	draw_rect(Rect2(home.position + Vector2(156, 29), Vector2(47, 29)), Color("#a08258"))
-	draw_rect(Rect2(home.position + Vector2(156, 43), Vector2(47, 3)), Color("#604d37"))
-	# Kitchen counter, shelves and jars
-	draw_rect(Rect2(home.position + Vector2(276, 20), Vector2(158, 48)), Color("#67533c"))
-	draw_rect(Rect2(home.position + Vector2(282, 25), Vector2(146, 37)), Color("#b39769"))
-	draw_rect(Rect2(home.position + Vector2(288, 31), Vector2(34, 21)), Color("#665743"))
-	draw_rect(Rect2(home.position + Vector2(294, 35), Vector2(22, 12)), Color("#c4b895"))
-	draw_rect(Rect2(home.position + Vector2(335, 31), Vector2(18, 26)), Color("#718984"))
-	draw_rect(Rect2(home.position + Vector2(365, 31), Vector2(24, 25)), Color("#c2a875"))
-	draw_rect(Rect2(home.position + Vector2(401, 31), Vector2(19, 25)), Color("#926a49"))
-	# Dining table, chairs and meal
-	draw_rect(Rect2(home.position + Vector2(292, 115), Vector2(102, 62)), Color("#5c4934"))
-	draw_rect(Rect2(home.position + Vector2(299, 122), Vector2(88, 48)), Color("#ae8d5e"))
-	draw_rect(Rect2(home.position + Vector2(307, 130), Vector2(24, 18)), Color("#dcc79b"))
-	draw_rect(Rect2(home.position + Vector2(344, 131), Vector2(18, 16)), Color("#87936c"))
-	draw_rect(Rect2(home.position + Vector2(371, 130), Vector2(10, 18)), Color("#a45f3f"))
-	for chair in [Vector2(305, 105), Vector2(365, 105), Vector2(305, 180), Vector2(365, 180)]:
-		draw_rect(Rect2(home.position + chair, Vector2(18, 10)), Color("#715b41"))
-	# Hearth glows after dusk
-	var hearth := home.position + Vector2(403, 116)
-	draw_rect(Rect2(hearth, Vector2(39, 40)), Color("#625446"))
-	draw_rect(Rect2(hearth + Vector2(6, 7), Vector2(27, 26)), Color("#3c3830"))
-	if int(sim_minutes / 60.0) >= 18 or int(sim_minutes / 60.0) < 6:
-		draw_rect(Rect2(hearth + Vector2(15, 14), Vector2(10, 13)), Color("#f0b85e"))
-		draw_rect(Rect2(hearth + Vector2(18, 10), Vector2(5, 8)), Color("#db7e40"))
-	# Front wall with open doorway and shallow step
-	draw_rect(Rect2(home.position.x - 5, home.end.y - 6, 170, 10), trim)
-	draw_rect(Rect2(home.position.x + 198, home.end.y - 6, home.size.x - 190, 10), trim)
-	var door_x := home.position.x + home.size.x * 0.5
-	draw_rect(Rect2(door_x - 17, home.end.y - 7, 34, 13), Color("#876b49"))
-	draw_rect(Rect2(door_x - 22, home.end.y + 6, 44, 7), Color("#c6b58b"))
+	var tint := Color("#ffffff") if home_id == 0 else Color("#f3f1e9")
+	draw_texture_rect(HOME_INTERIOR, home, false, tint)
+	var hour := int(sim_minutes / 60.0)
+	if hour >= 18 or hour < 6:
+		var hearth := home.position + Vector2(411.0, 130.0)
+		draw_rect(Rect2(hearth + Vector2(-8.0, -7.0), Vector2(38.0, 31.0)), Color(0.92, 0.55, 0.24, 0.12))
+		draw_rect(Rect2(hearth + Vector2(6.0, 7.0), Vector2(16.0, 13.0)), Color("#e9a34e"))
+		draw_rect(Rect2(hearth + Vector2(10.0, 3.0), Vector2(8.0, 10.0)), Color("#f0c66d"))
 	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(home.position.x + 170, home.position.y - 20), "HOME 0%d" % (home_id + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#f3ead0"))
+	draw_string(font, Vector2(home.position.x + 173.0, home.position.y - 19.0), "HOME 0%d" % (home_id + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#f3ead0"))
 
 func _draw_market() -> void:
 	if int(sim_minutes / 60.0) < 8 or int(sim_minutes / 60.0) >= 18:
