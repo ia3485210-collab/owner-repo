@@ -23,4 +23,4 @@ Use the buttons along the bottom of the window to select a home or automatic cam
 2. In Godot, choose **Import** and select this repository folder.
 3. Open `project.godot` and run the main scene.
 
-The prototype is drawn directly in GDScript and uses no external asset downloads or add-ons. The visual design and project goals are in [DESIGN_BRIEF.md](DESIGN_BRIEF.md).
+The world uses small, locally stored pixel-art SVGs with nearest-neighbor filtering, plus GDScript for the simulation and terrain. It needs no external asset downloads or add-ons. The visual design and project goals are in [DESIGN_BRIEF.md](DESIGN_BRIEF.md).
