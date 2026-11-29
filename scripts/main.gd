@@ -206,6 +206,13 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 	person.thirst = minf(100.0, float(person.thirst) + game_minutes * 0.061)
 	if bool(person.sleeping):
 		person.energy = minf(100.0, float(person.energy) + game_minutes * (0.16 if warm_hearths else 0.09))
+		var sleep_hour := int(sim_minutes / 60.0)
+		if sleep_hour >= 6 and sleep_hour < 21 and float(person.energy) >= 95.0:
+			person.sleeping = false
+			person.mode = "idle"
+			person.action = "At home"
+			person.target = person.position
+			return
 	else:
 		person.energy = maxf(0.0, float(person.energy) - game_minutes * 0.025)
 	person.step = float(person.step) + real_delta * 8.0
@@ -297,6 +304,14 @@ func _choose_job() -> String:
 func _arrive_at_destination(index: int) -> void:
 	var person: Dictionary = residents[index]
 	var mode := String(person.mode)
+	if mode == "moving" and String(person.action) == "Going to sleep":
+		person.mode = "sleep"
+		person.action = "Sleeping"
+		return
+	if mode == "moving" and (String(person.action) == "Returning home" or String(person.action) == "Heading home"):
+		person.mode = "idle"
+		person.action = "At home"
+		return
 	if mode == "eat":
 		if int(stocks.food) > 0:
 			stocks.food -= 1
@@ -578,8 +593,8 @@ func _draw_home(home_id: int) -> void:
 	draw_rect(Rect2(home.position + Vector2(24, 25), Vector2(59, 36)), Color("#c8cabc"))
 	draw_rect(Rect2(home.position + Vector2(40, 34), Vector2(29, 19)), Color("#76918b"))
 	draw_rect(Rect2(home.position + Vector2(150, 24), Vector2(59, 40)), Color("#6b5740"))
-	draw_rect(Rect2(home.position + Vector2(156, 29), Vector2(47, 29),), Color("#a08258"))
-	draw_rect(Rect2(home.position + Vector2(156, 43), Vector2(47, 3),), Color("#604d37"))
+	draw_rect(Rect2(home.position + Vector2(156, 29), Vector2(47, 29)), Color("#a08258"))
+	draw_rect(Rect2(home.position + Vector2(156, 43), Vector2(47, 3)), Color("#604d37"))
 	# Kitchen counter, shelves and jars
 	draw_rect(Rect2(home.position + Vector2(276, 20), Vector2(158, 48)), Color("#67533c"))
 	draw_rect(Rect2(home.position + Vector2(282, 25), Vector2(146, 37)), Color("#b39769"))
