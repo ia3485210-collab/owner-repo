@@ -205,7 +205,7 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 	var person: Dictionary = residents[index]
 	person.hunger = minf(100.0, float(person.hunger) + game_minutes * 0.047)
 	person.thirst = minf(100.0, float(person.thirst) + game_minutes * 0.061)
-	if bool(person.sleeping):
+	if bool(person.sleeping) and String(person.mode) == "sleep":
 		person.energy = minf(100.0, float(person.energy) + game_minutes * (0.16 if warm_hearths else 0.09))
 		var sleep_hour := int(sim_minutes / 60.0)
 		if sleep_hour >= 6 and sleep_hour < 21 and float(person.energy) >= 95.0:
