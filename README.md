@@ -1,22 +1,26 @@
 # Living World
 
-An autonomous settlement simulation made in Godot 4 and GDScript.
+A small autonomous settlement simulation in Godot 4 and GDScript. The player watches the residents; they choose how to live.
 
-## First milestone
+## The first settlement
 
-- Two roofless homes with visible interiors
-- Two couples (four residents total)
-- Lego-style resident sprites
-- Residents choose work based on shortages in food, water, and firewood
-- Hunger, thirst, energy, rest, day/night, and shared household stores
-- Wages, surplus sales, and simple resident-to-resident trade
-- Home 1 / Home 2 / Auto camera modes
-- Pause and simulation speed controls
+- Two roofless, furnished homes with two adult residents in each
+- A restrained, detailed top-down pixel look with Lego-style figures
+- Residents choose work when household supplies run low
+- Food, water, firewood, hunger, thirst, energy, sleep, and hearths
+- A daytime market for selling supplies above the settlement's reserve
+- Evening visits between households
+- Home 1, Home 2, and Auto camera views
+- Pause and 1x, 2x, and 4x simulation speed controls
+
+## Controls
+
+Use the buttons along the bottom of the window to select a home or automatic camera, pause, and adjust the simulation speed.
 
 ## Open the project
 
 1. Install Godot 4.7 or newer.
-2. Open this repository folder in Godot using **Import**.
+2. In Godot, choose **Import** and select this repository folder.
 3. Open `project.godot` and run the main scene.
 
-The prototype uses built-in drawing in GDScript, so it has no external asset downloads or add-ons.
+The prototype is drawn directly in GDScript and uses no external asset downloads or add-ons. The visual design and project goals are in [DESIGN_BRIEF.md](DESIGN_BRIEF.md).
