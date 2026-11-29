@@ -212,7 +212,7 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 			person.mode = "idle"
 			person.action = "At home"
 			person.target = person.position
-			return
+		return
 	else:
 		person.energy = maxf(0.0, float(person.energy) - game_minutes * 0.025)
 	person.step = float(person.step) + real_delta * 8.0
@@ -229,7 +229,7 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 		person.position = pos.move_toward(target, WALK_SPEED * real_delta * sim_speed)
 		return
 
-	if String(person.mode) == "moving":
+	if String(person.mode) == "moving" or String(person.mode) == "eat" or String(person.mode) == "drink" or String(person.mode) == "rest":
 		_arrive_at_destination(index)
 		return
 
@@ -502,6 +502,7 @@ func _log_event(message: String) -> void:
 func _draw() -> void:
 	_draw_terrain()
 	_draw_work_areas()
+	_draw_night_tint()
 	for home_id in range(2):
 		_draw_home(home_id)
 	_draw_market()
@@ -510,15 +511,16 @@ func _draw() -> void:
 
 func _draw_terrain() -> void:
 	draw_rect(Rect2(-100, -100, WORLD_SIZE.x + 200, WORLD_SIZE.y + 200), Color("#77936d"))
-	for y in range(0, int(WORLD_SIZE.y), 32):
-		for x in range(0, int(WORLD_SIZE.x), 32):
-			var variation := int((x * 13 + y * 7) % 5)
-			var color := Color("#78956e") if variation < 3 else Color("#718d67")
-			draw_rect(Rect2(x, y, 31, 31), color)
-			if variation == 1:
-				draw_rect(Rect2(x + 7, y + 11, 4, 3), Color("#8da878"))
+	for y in range(0, int(WORLD_SIZE.y), 24):
+		for x in range(0, int(WORLD_SIZE.x), 24):
+			var variation := int((x * 13 + y * 7) % 11)
+			var color := Color("#78936d") if variation < 7 else Color("#748d68")
+			draw_rect(Rect2(x, y, 24, 24), color)
+			if variation == 1 or variation == 8:
+				draw_rect(Rect2(x + 5, y + 8, 3, 2), Color("#8ca477"))
+				draw_rect(Rect2(x + 15, y + 16, 2, 2), Color("#667f5e"))
 			elif variation == 4:
-				draw_rect(Rect2(x + 19, y + 6, 3, 3), Color("#9a9b6e"))
+				draw_rect(Rect2(x + 12, y + 4, 3, 2), Color("#849c70"))
 	# Shared path and yard
 	draw_rect(Rect2(0, 845, WORLD_SIZE.x, 42), Color("#c3b28e"))
 	draw_rect(Rect2(800, 410, 115, 470), Color("#c3b28e"))
@@ -529,6 +531,16 @@ func _draw_terrain() -> void:
 	# Trees and stones frame the settlement
 	for point in [Vector2(80, 180), Vector2(120, 335), Vector2(740, 130), Vector2(1000, 165), Vector2(1700, 200), Vector2(1670, 420), Vector2(85, 675), Vector2(1660, 685)]:
 		_draw_tree(point)
+
+func _draw_night_tint() -> void:
+	var hour := int(sim_minutes / 60.0)
+	var amount := 0.0
+	if hour >= 20 or hour < 5:
+		amount = 0.34
+	elif hour >= 18 or hour < 7:
+		amount = 0.18
+	if amount > 0.0:
+		draw_rect(Rect2(-100, -100, WORLD_SIZE.x + 200, WORLD_SIZE.y + 200), Color(0.07, 0.10, 0.19, amount))
 
 func _draw_work_areas() -> void:
 	# Furrowed crop field
@@ -667,20 +679,28 @@ func _draw_resident(person: Dictionary) -> void:
 	p.y += bob
 	# Ground shadow
 	draw_rect(Rect2(p + Vector2(-12, 10), Vector2(25, 6)), Color("#28382b"))
-	# Block legs and torso
-	draw_rect(Rect2(p + Vector2(-7, 2), Vector2(6, 13)), Color("#373832"))
-	draw_rect(Rect2(p + Vector2(2, 2), Vector2(6, 13)), Color("#373832"))
-	draw_rect(Rect2(p + Vector2(-9, -10), Vector2(20, 15)), person.shirt)
-	# Square arms and yellow hands
-	draw_rect(Rect2(p + Vector2(-13, -9), Vector2(5, 13)), person.shirt)
-	draw_rect(Rect2(p + Vector2(10, -9), Vector2(5, 13)), person.shirt)
-	draw_rect(Rect2(p + Vector2(-13, 3), Vector2(5, 5)), Color("#f0c94f"))
-	draw_rect(Rect2(p + Vector2(10, 3), Vector2(5, 5)), Color("#f0c94f"))
-	# Minifigure head, hair, face
-	draw_rect(Rect2(p + Vector2(-7, -25), Vector2(15, 16)), Color("#f0c94f"))
-	draw_rect(Rect2(p + Vector2(-8, -29), Vector2(17, 5)), Color("#40372e"))
-	draw_rect(Rect2(p + Vector2(-3, -19), Vector2(2, 2)), Color("#322e29"))
-	draw_rect(Rect2(p + Vector2(3, -19), Vector2(2, 2)), Color("#322e29"))
+	# Block legs, boots, and a layered work jacket.
+	draw_rect(Rect2(p + Vector2(-7, 3), Vector2(6, 12)), Color("#383a35"))
+	draw_rect(Rect2(p + Vector2(2, 3), Vector2(6, 12)), Color("#383a35"))
+	draw_rect(Rect2(p + Vector2(-8, 11), Vector2(7, 4)), Color("#292e2b"))
+	draw_rect(Rect2(p + Vector2(1, 11), Vector2(7, 4)), Color("#292e2b"))
+	draw_rect(Rect2(p + Vector2(-10, -11), Vector2(22, 16)), Color("#3b3e37"))
+	draw_rect(Rect2(p + Vector2(-9, -10), Vector2(19, 14)), person.shirt)
+	draw_rect(Rect2(p + Vector2(-8, -9), Vector2(4, 11)), person.shirt.lightened(0.15))
+	draw_rect(Rect2(p + Vector2(-1, -8), Vector2(2, 12)), Color("#d2c5a5"))
+	draw_rect(Rect2(p + Vector2(-7, 3), Vector2(15, 3)), Color("#494338"))
+	# Square sleeves, cuffs, and muted yellow hands.
+	draw_rect(Rect2(p + Vector2(-14, -9), Vector2(6, 13)), person.shirt.darkened(0.12))
+	draw_rect(Rect2(p + Vector2(9, -9), Vector2(6, 13)), person.shirt.darkened(0.12))
+	draw_rect(Rect2(p + Vector2(-14, 2), Vector2(6, 4)), Color("#b89450"))
+	draw_rect(Rect2(p + Vector2(9, 2), Vector2(6, 4)), Color("#b89450"))
+	# Warm, muted plastic head with a clean pixel outline and simple face.
+	draw_rect(Rect2(p + Vector2(-9, -27), Vector2(19, 19)), Color("#433b31"))
+	draw_rect(Rect2(p + Vector2(-7, -26), Vector2(15, 16)), Color("#d8ad57"))
+	draw_rect(Rect2(p + Vector2(-6, -25), Vector2(12, 2)), Color("#e7c778"))
+	draw_rect(Rect2(p + Vector2(-4, -19), Vector2(2, 2)), Color("#3a332b"))
+	draw_rect(Rect2(p + Vector2(3, -19), Vector2(2, 2)), Color("#3a332b"))
+	draw_rect(Rect2(p + Vector2(-2, -13), Vector2(5, 1)), Color("#9e7547"))
 	if bool(person.sleeping):
 		draw_rect(Rect2(p + Vector2(-16, 13), Vector2(33, 4)), Color("#ded2b2"))
 	var font := ThemeDB.fallback_font
