@@ -9,6 +9,7 @@ const WELL_POSITION := Vector2(900, 360)
 const MARKET_POSITION := Vector2(900, 475)
 const STOCK_TARGETS := {"food": 14, "water": 10, "wood": 8}
 const WALK_SPEED := 78.0
+const RESIDENT_ATLAS := preload("res://assets/residents.svg")
 
 var residents: Array[Dictionary] = []
 var stocks := {"food": 12, "water": 8, "wood": 10}
@@ -34,6 +35,7 @@ var speed_buttons: Array[Button] = []
 var refresh_timer := 0.0
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_seed_residents()
 	_build_camera()
 	_build_ui()
@@ -546,8 +548,8 @@ func _draw() -> void:
 	for home_id in range(2):
 		_draw_home(home_id)
 	_draw_market()
-	for person in residents:
-		_draw_resident(person)
+	for resident_index in range(residents.size()):
+		_draw_resident(residents[resident_index], resident_index)
 
 func _draw_terrain() -> void:
 	draw_rect(Rect2(-100, -100, WORLD_SIZE.x + 200, WORLD_SIZE.y + 200), Color("#77936d"))
@@ -713,38 +715,20 @@ func _draw_bush(point: Vector2) -> void:
 	draw_rect(Rect2(point + Vector2(-4, -7), Vector2(4, 4)), Color("#b77552"))
 	draw_rect(Rect2(point + Vector2(8, 1), Vector2(4, 4)), Color("#b77552"))
 
-func _draw_resident(person: Dictionary) -> void:
+func _draw_resident(person: Dictionary, resident_index: int) -> void:
 	var p: Vector2 = person.position
-	var bob := sin(float(person.step)) * 2.0 if String(person.mode) == "moving" else 0.0
-	p.y += bob
-	# Ground shadow
-	draw_rect(Rect2(p + Vector2(-12, 10), Vector2(25, 6)), Color("#28382b"))
-	# Block legs, boots, and a layered work jacket.
-	draw_rect(Rect2(p + Vector2(-7, 3), Vector2(6, 12)), Color("#383a35"))
-	draw_rect(Rect2(p + Vector2(2, 3), Vector2(6, 12)), Color("#383a35"))
-	draw_rect(Rect2(p + Vector2(-8, 11), Vector2(7, 4)), Color("#292e2b"))
-	draw_rect(Rect2(p + Vector2(1, 11), Vector2(7, 4)), Color("#292e2b"))
-	draw_rect(Rect2(p + Vector2(-10, -11), Vector2(22, 16)), Color("#3b3e37"))
-	draw_rect(Rect2(p + Vector2(-9, -10), Vector2(19, 14)), person.shirt)
-	draw_rect(Rect2(p + Vector2(-8, -9), Vector2(4, 11)), person.shirt.lightened(0.15))
-	draw_rect(Rect2(p + Vector2(-1, -8), Vector2(2, 12)), Color("#d2c5a5"))
-	draw_rect(Rect2(p + Vector2(-7, 3), Vector2(15, 3)), Color("#494338"))
-	# Square sleeves, cuffs, and muted yellow hands.
-	draw_rect(Rect2(p + Vector2(-14, -9), Vector2(6, 13)), person.shirt.darkened(0.12))
-	draw_rect(Rect2(p + Vector2(9, -9), Vector2(6, 13)), person.shirt.darkened(0.12))
-	draw_rect(Rect2(p + Vector2(-14, 2), Vector2(6, 4)), Color("#b89450"))
-	draw_rect(Rect2(p + Vector2(9, 2), Vector2(6, 4)), Color("#b89450"))
-	# Warm, muted plastic head with a clean pixel outline and simple face.
-	draw_rect(Rect2(p + Vector2(-9, -27), Vector2(19, 19)), Color("#433b31"))
-	draw_rect(Rect2(p + Vector2(-7, -26), Vector2(15, 16)), Color("#d8ad57"))
-	draw_rect(Rect2(p + Vector2(-6, -25), Vector2(12, 2)), Color("#e7c778"))
-	draw_rect(Rect2(p + Vector2(-4, -19), Vector2(2, 2)), Color("#3a332b"))
-	draw_rect(Rect2(p + Vector2(3, -19), Vector2(2, 2)), Color("#3a332b"))
-	draw_rect(Rect2(p + Vector2(-2, -13), Vector2(5, 1)), Color("#9e7547"))
-	if bool(person.sleeping):
-		draw_rect(Rect2(p + Vector2(-16, 13), Vector2(33, 4)), Color("#ded2b2"))
+	var walking := String(person.mode) == "moving"
+	var frame := 1 if walking and int(floor(float(person.step) * 1.5)) % 2 == 0 else 0
+	var atlas_x := float(resident_index * 2 + frame) * 32.0
+	draw_texture_rect_region(
+		RESIDENT_ATLAS,
+		Rect2(p + Vector2(-16, -42), Vector2(32, 48)),
+		Rect2(atlas_x, 0.0, 32.0, 48.0)
+	)
 	var font := ThemeDB.fallback_font
-	draw_string(font, p + Vector2(-35, -35), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 75, 12, Color("#f3ecd8"))
+	if bool(person.sleeping):
+		draw_string(font, p + Vector2(14, -24), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#d8d0bc"))
+	draw_string(font, p + Vector2(-34, -47), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#eee8d7"))
 
 func _draw_tree_label(area: Rect2, label: String) -> void:
 	draw_string(ThemeDB.fallback_font, area.position + Vector2(0, -10), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#354238"))
