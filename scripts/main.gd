@@ -395,7 +395,7 @@ func _route_home(index: int, destination: Vector2) -> void:
 	var route_kind := String(person.route_kind)
 	if route_kind == "visit":
 		var visit_home := 1 - home_id
-		var visit_x := HOUSE_ORIGINS[visit_home].x + HOUSE_SIZE.x * 0.5
+		var visit_x: float = float(HOUSE_ORIGINS[visit_home].x) + HOUSE_SIZE.x * 0.5
 		route.append(_door_inside(visit_home))
 		route.append(_door_outside(visit_home))
 		route.append(Vector2(visit_x, 866.0))
