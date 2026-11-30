@@ -127,6 +127,8 @@ func _make_resident(person_name: String, home_id: int, shirt: Color, bed_side: i
 		"step": 0.0,
 		"sleeping": false,
 		"trade_partner": -1,
+		"speech": "",
+		"speech_timer": 0.0,
 		"cargo": "",
 		"route": [],
 		"route_index": 0,
@@ -274,6 +276,10 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 	else:
 		person.energy = maxf(0.0, float(person.energy) - game_minutes * 0.025)
 	person.step = float(person.step) + real_delta * 8.0
+	if float(person.speech_timer) > 0.0:
+		person.speech_timer = maxf(0.0, float(person.speech_timer) - real_delta)
+		if float(person.speech_timer) == 0.0:
+			person.speech = ""
 
 	if float(person.timer) > 0.0:
 		person.timer = maxf(0.0, float(person.timer) - game_minutes)
@@ -290,7 +296,7 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 		person.position = pos.move_toward(target, WALK_SPEED * real_delta * sim_speed)
 		return
 
-	if String(person.mode) == "moving" or String(person.mode) == "eat" or String(person.mode) == "drink" or String(person.mode) == "rest":
+	if String(person.mode) == "moving" or String(person.mode) == "eat" or String(person.mode) == "drink" or String(person.mode) == "rest" or String(person.mode) == "home_routine":
 		var route: Array = person.route
 		var route_index := int(person.route_index)
 		if String(person.mode) == "moving" and route_index + 1 < route.size():
@@ -315,12 +321,32 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 		_start_need_action(index, "eat")
 	elif float(person.energy) < 38.0:
 		_start_need_action(index, "rest")
+	elif hour >= 7 and hour < 21 and randf() < 0.12:
+		_start_home_routine(index)
 	elif hour >= 8 and hour < 18 and _surplus_cargo() != "" and randf() < 0.025:
 		_start_market_trip(index)
 	elif hour >= 18 and hour < 21 and randf() < 0.04:
 		_start_neighbor_visit(index)
 	else:
 		_start_work(index)
+
+func _start_home_routine(index: int) -> void:
+	var person: Dictionary = residents[index]
+	var home := _home_rect(int(person.home))
+	var hour := int(sim_minutes / 60.0)
+	person.sleeping = false
+	person.mode = "home_routine"
+	person.speech = ""
+	person.speech_timer = 0.0
+	if hour >= 7 and hour < 11 and randf() < 0.42:
+		person.action = "Washing up"
+		person.target = home.position + Vector2(370.0, 205.0)
+	elif float(person.energy) > 40.0 and randf() < 0.45:
+		person.action = "Using the phone"
+		person.target = home.position + Vector2(190.0, 224.0)
+	else:
+		person.action = "Tidying the home"
+		person.target = home.position + Vector2(295.0, 208.0)
 
 func _start_sleep(index: int) -> void:
 	var person: Dictionary = residents[index]
@@ -539,6 +565,9 @@ func _arrive_at_destination(index: int) -> void:
 		person.action = "Sleeping"
 		person.sleeping = true
 		return
+	if mode == "home_routine":
+		person.timer = 10.0 if String(person.action) == "Washing up" else 16.0
+		return
 	if mode == "moving" and (String(person.action) == "Returning home" or String(person.action) == "Heading home"):
 		person.mode = "idle"
 		person.action = "At home"
@@ -572,11 +601,14 @@ func _arrive_at_destination(index: int) -> void:
 	elif mode == "rest":
 		person.action = "Resting indoors"
 		person.timer = 22.0
+	elif mode == "home_routine":
+		person.timer = 10.0 if String(person.action) == "Washing up" else 16.0
 	elif mode == "moving":
 		if String(person.action) == "Visiting the other home":
 			person.action = "Talking with neighbors"
 			person.mode = "visit"
 			person.timer = 20.0
+			_set_couple_greeting(index)
 		else:
 			person.action = "Working"
 			person.mode = "work"
@@ -611,6 +643,8 @@ func _finish_activity(index: int) -> void:
 				stocks.food -= 1
 				_log_event("%s trades a meal with %s." % [String(person.name), String(partner.name)])
 		person.social = 0.0
+		person.speech = ""
+		person.speech_timer = 0.0
 		person.action = "Heading home"
 		person.mode = "moving"
 		var home := _home_rect(int(person.home))
@@ -634,11 +668,33 @@ func _finish_activity(index: int) -> void:
 		person.mode = "idle"
 		person.action = "At home"
 		person.decision_delay = 10.0
+	elif mode == "home_routine":
+		person.mode = "idle"
+		person.action = "At home"
+		person.decision_delay = 20.0
+	elif mode == "visit":
+		person.speech = ""
+		person.speech_timer = 0.0
+		person.mode = "idle"
+		person.action = "At home"
+		person.decision_delay = 10.0
 	elif mode == "idle":
 		person.action = "At home"
 	else:
 		person.mode = "idle"
 		person.action = "At home"
+
+func _set_couple_greeting(index: int) -> void:
+	var partner_index := index + 1 if index % 2 == 0 else index - 1
+	if partner_index < 0 or partner_index >= residents.size():
+		return
+	var person: Dictionary = residents[index]
+	var partner: Dictionary = residents[partner_index]
+	var lines: Array[String] = ["How was work?", "I saved you dinner.", "Good to see you.", "Long day today."]
+	person.speech = lines[randi_range(0, lines.size() - 1)]
+	person.speech_timer = 5.0
+	partner.speech = "I am home now." if String(person.action) == "Returning home" else "Come in, sit down."
+	partner.speech_timer = 5.0
 
 func _home_rect(home_id: int) -> Rect2:
 	return Rect2(house_origins[home_id], HOUSE_SIZE)
@@ -1218,6 +1274,8 @@ func _draw_resident(person: Dictionary, resident_index: int) -> void:
 		)
 		if String(person.mode) == "work":
 			_draw_work_prop(person)
+		elif String(person.mode) == "home_routine":
+			_draw_home_activity(person)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var font := ThemeDB.fallback_font
 	if bool(person.sleeping):
@@ -1225,6 +1283,28 @@ func _draw_resident(person: Dictionary, resident_index: int) -> void:
 		draw_string(font, p + Vector2(16, -32), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e2ddc7"))
 	draw_string(font, p + Vector2(-33, -47), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#30382f"))
 	draw_string(font, p + Vector2(-34, -48), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#eee8d7"))
+	if String(person.speech) != "":
+		var speech_size := font.get_string_size(String(person.speech), HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+		var bubble := Rect2(p + Vector2(-speech_size.x * 0.5 - 8.0, -75.0), Vector2(speech_size.x + 16.0, 21.0))
+		draw_rect(bubble, Color("#f2ead7"))
+		draw_rect(bubble, Color("#514a3c"), false, 1.0)
+		draw_string(font, bubble.position + Vector2(8.0, 15.0), String(person.speech), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#302e28"))
+
+func _draw_home_activity(person: Dictionary) -> void:
+	var p := Vector2.ZERO
+	match String(person.action):
+		"Using the phone":
+			# Tiny dark handset at the resident's hand.
+			draw_rect(Rect2(p + Vector2(10, -30), Vector2(5, 9)), Color("#292f32"))
+			draw_rect(Rect2(p + Vector2(11, -28), Vector2(3, 4)), Color("#9eb5a1"))
+		"Tidying the home":
+			# A short broom and a few swept dust flecks.
+			draw_line(p + Vector2(12, -12), p + Vector2(17, -34), Color("#806344"), 2.0)
+			draw_line(p + Vector2(9, -12), p + Vector2(18, -12), Color("#c2a86f"), 2.0)
+		"Washing up":
+			# Small water glints near the wash basin.
+			draw_rect(Rect2(p + Vector2(14, -26), Vector2(3, 3)), Color("#d7e7d8"))
+			draw_rect(Rect2(p + Vector2(18, -21), Vector2(2, 2)), Color("#d7e7d8"))
 
 func _draw_work_prop(person: Dictionary) -> void:
 	var bob := sin(float(person.step) * 5.0) * 2.0
