@@ -1,0 +1,43 @@
+name: Windows Preview
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-preview:
+    name: Export Windows preview
+    runs-on: windows-latest
+    steps:
+      - name: Get project files
+        uses: actions/checkout@v4
+
+      - name: Install Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: true
+
+      - name: Import project assets
+        shell: pwsh
+        run: godot --headless --editor --path . --import --quit
+
+      - name: Export game
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          godot --headless --path . --export-release "Windows Desktop" build/LivingWorld.exe
+
+      - name: Save preview download
+        uses: actions/upload-artifact@v4
+        with:
+          name: Living-World-Windows-preview
+          path: build/LivingWorld.exe
+          if-no-files-found: error
+          retention-days: 14
