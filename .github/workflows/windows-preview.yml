@@ -12,7 +12,7 @@ permissions:
 jobs:
   export-preview:
     name: Export Windows preview
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Get project files
         uses: actions/checkout@v4
@@ -25,20 +25,13 @@ jobs:
           include-templates: true
 
       - name: Import project assets
-        shell: pwsh
         run: godot --headless --editor --path . --import --quit
 
-      - name: Export game
-        shell: pwsh
+      - name: Export Windows game
         run: |
-          New-Item -ItemType Directory -Force build | Out-Null
-          $godotConsole = Join-Path $env:USERPROFILE "godot/Godot_v4.7.2-stable_win64_console.exe"
-          & $godotConsole --headless --path . --export-release "Windows Desktop" "$PWD/build/LivingWorld.exe"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path "build/LivingWorld.exe")) {
-            Get-ChildItem -Path . -File -Recurse | Select-Object -ExpandProperty FullName
-            throw "Godot did not create build/LivingWorld.exe"
-          }
+          mkdir -p build
+          godot --headless --verbose --path . --export-release "Windows Desktop" build/LivingWorld.exe
+          test -f build/LivingWorld.exe
 
       - name: Save preview download
         uses: actions/upload-artifact@v4
