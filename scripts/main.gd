@@ -60,13 +60,13 @@ func _process(delta: float) -> void:
 
 func _seed_residents() -> void:
 	residents = [
-		_make_resident("Mara", 0, Color("#718b70"), 0, Vector2(380, 785)),
-		_make_resident("Eren", 0, Color("#947553"), 1, Vector2(466, 785)),
-		_make_resident("Sana", 1, Color("#7e8293"), 0, Vector2(1340, 785)),
-		_make_resident("Idris", 1, Color("#9b7566"), 1, Vector2(1426, 785))
+		_make_resident("Mara", 0, Color("#718b70"), 0, "food", Vector2(380, 785)),
+		_make_resident("Eren", 0, Color("#947553"), 1, "water", Vector2(466, 785)),
+		_make_resident("Sana", 1, Color("#7e8293"), 0, "food", Vector2(1340, 785)),
+		_make_resident("Idris", 1, Color("#9b7566"), 1, "wood", Vector2(1426, 785))
 	]
 
-func _make_resident(person_name: String, home_id: int, shirt: Color, bed_side: int, start: Vector2) -> Dictionary:
+func _make_resident(person_name: String, home_id: int, shirt: Color, bed_side: int, preferred_job: String, start: Vector2) -> Dictionary:
 	return {
 		"name": person_name,
 		"home": home_id,
@@ -79,7 +79,8 @@ func _make_resident(person_name: String, home_id: int, shirt: Color, bed_side: i
 		"thirst": 16.0 + float(bed_side * 5),
 		"energy": 86.0 - float(bed_side * 7),
 		"wallet": 5,
-		"job": "food",
+		"job": preferred_job,
+		"preferred_job": preferred_job,
 		"action": "Waking up",
 		"mode": "idle",
 		"timer": 0.0,
@@ -334,7 +335,7 @@ func _start_market_trip(index: int) -> void:
 
 func _start_work(index: int) -> void:
 	var person: Dictionary = residents[index]
-	var job := _choose_job()
+	var job := _choose_job(index)
 	person.job = job
 	person.sleeping = false
 	person.mode = "moving"
@@ -447,7 +448,7 @@ func _route_home(index: int, destination: Vector2) -> void:
 		route.append(destination)
 	_set_route(index, route)
 
-func _choose_job() -> String:
+func _choose_job(index: int) -> String:
 	var food_gap := (float(STOCK_TARGETS.food) - float(stocks.food)) / float(STOCK_TARGETS.food)
 	var water_gap := (float(STOCK_TARGETS.water) - float(stocks.water)) / float(STOCK_TARGETS.water)
 	var wood_gap := (float(STOCK_TARGETS.wood) - float(stocks.wood)) / float(STOCK_TARGETS.wood)
@@ -460,6 +461,13 @@ func _choose_job() -> String:
 	var food_score := food_gap - float(crew.food) * 0.24
 	var water_score := water_gap - float(crew.water) * 0.24
 	var wood_score := wood_gap - float(crew.wood) * 0.24
+	var preferred_job := String(residents[index].preferred_job)
+	if preferred_job == "food":
+		food_score += 0.14
+	elif preferred_job == "water":
+		water_score += 0.14
+	else:
+		wood_score += 0.14
 	if food_score >= water_score and food_score >= wood_score:
 		return "food"
 	if water_score >= wood_score:
