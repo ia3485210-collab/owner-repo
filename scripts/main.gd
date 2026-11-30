@@ -34,10 +34,12 @@ var button_auto: Button
 var button_pause: Button
 var speed_buttons: Array[Button] = []
 var refresh_timer := 0.0
+var terrain_details: Array[Dictionary] = []
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_seed_residents()
+	_seed_terrain_details()
 	_build_camera()
 	_build_ui()
 	_log_event("Day 1 begins. The settlement wakes.")
@@ -546,6 +548,19 @@ func _log_event(message: String) -> void:
 	while event_messages.size() > 5:
 		event_messages.pop_back()
 
+func _seed_terrain_details() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 820415
+	var tones: Array[Color] = [Color("#718867"), Color("#82966f"), Color("#879a73"), Color("#687f61")]
+	for i in range(520):
+		var point := Vector2(rng.randi_range(24, int(WORLD_SIZE.x - 24)), rng.randi_range(24, int(WORLD_SIZE.y - 24)))
+		terrain_details.append({
+			"position": point,
+			"tone": tones[rng.randi_range(0, tones.size() - 1)],
+			"kind": rng.randi_range(0, 2),
+			"size": rng.randi_range(2, 5)
+		})
+
 func _draw() -> void:
 	_draw_terrain()
 	_draw_work_areas()
@@ -557,24 +572,35 @@ func _draw() -> void:
 		_draw_resident(residents[resident_index], resident_index)
 
 func _draw_terrain() -> void:
-	draw_rect(Rect2(-100, -100, WORLD_SIZE.x + 200, WORLD_SIZE.y + 200), Color("#77936d"))
-	for y in range(0, int(WORLD_SIZE.y), 24):
-		for x in range(0, int(WORLD_SIZE.x), 24):
-			var variation := int((x * 13 + y * 7) % 11)
-			var color := Color("#78936d") if variation < 7 else Color("#748d68")
-			draw_rect(Rect2(x, y, 24, 24), color)
-			if variation == 1 or variation == 8:
-				draw_rect(Rect2(x + 5, y + 8, 3, 2), Color("#8ca477"))
-				draw_rect(Rect2(x + 15, y + 16, 2, 2), Color("#667f5e"))
-			elif variation == 4:
-				draw_rect(Rect2(x + 12, y + 4, 3, 2), Color("#849c70"))
+	draw_rect(Rect2(-100, -100, WORLD_SIZE.x + 200, WORLD_SIZE.y + 200), Color("#778b6b"))
+	for detail in terrain_details:
+		var point: Vector2 = detail.position
+		var tone: Color = detail.tone
+		var size := float(detail.size)
+		match int(detail.kind):
+			0:
+				draw_rect(Rect2(point, Vector2(size, 2.0)), tone)
+				draw_rect(Rect2(point + Vector2(2.0, -3.0), Vector2(2.0, 3.0)), tone.lightened(0.08))
+			1:
+				draw_rect(Rect2(point, Vector2(size + 2.0, 2.0)), tone.darkened(0.04))
+			2:
+				draw_rect(Rect2(point, Vector2(2.0, 2.0)), tone.lightened(0.05))
 	# Shared path and yard
 	draw_rect(Rect2(0, 845, WORLD_SIZE.x, 42), Color("#c3b28e"))
 	draw_rect(Rect2(800, 410, 115, 470), Color("#c3b28e"))
 	draw_rect(Rect2(800, 410, 430, 70), Color("#b4a27e"))
 	draw_rect(Rect2(820, 420, 385, 48), Color("#cbbb98"))
-	for stone in range(9):
-		draw_rect(Rect2(835 + stone * 41, 432, 28, 4), Color("#e1d5b6"))
+	# Uneven stepping stones make the village paths feel walked in.
+	for stone in range(26):
+		var x := float(stone) * 69.0 - 12.0
+		var offset := float((stone * 17) % 7) - 3.0
+		draw_rect(Rect2(x, 859.0 + offset, 31.0, 3.0), Color("#d6c7a7"))
+	for stone in range(8):
+		var y := 500.0 + float(stone) * 45.0
+		draw_rect(Rect2(846.0 + float((stone * 11) % 9), y, 24.0, 3.0), Color("#d5c5a3"))
+	# A few worn grass edges soften the broad packed-earth junction.
+	for tuft in [Vector2(790, 475), Vector2(795, 492), Vector2(918, 478), Vector2(920, 500), Vector2(786, 690), Vector2(918, 726)]:
+		draw_rect(Rect2(tuft, Vector2(6, 2)), Color("#82966e"))
 	# Trees and stones frame the settlement
 	for point in [Vector2(80, 180), Vector2(120, 335), Vector2(740, 130), Vector2(1000, 165), Vector2(1700, 200), Vector2(1670, 420), Vector2(85, 675), Vector2(1660, 685)]:
 		_draw_tree(point)
@@ -593,6 +619,14 @@ func _draw_work_areas() -> void:
 	# Furrowed crop field
 	draw_rect(Rect2(FIELD_AREA.position - Vector2(10, 10), FIELD_AREA.size + Vector2(20, 20)), Color("#67543c"))
 	draw_rect(FIELD_AREA, Color("#94774e"))
+	# Low split-rail edging gives the crop plot a clear, hand-built boundary.
+	for post in range(11):
+		var x := FIELD_AREA.position.x - 13.0 + float(post) * 37.0
+		draw_rect(Rect2(x, FIELD_AREA.position.y - 15.0, 4.0, 10.0), Color("#73543a"))
+		draw_rect(Rect2(x, FIELD_AREA.end.y + 5.0, 4.0, 10.0), Color("#73543a"))
+		if post < 10:
+			draw_rect(Rect2(x + 3.0, FIELD_AREA.position.y - 12.0, 34.0, 3.0), Color("#9a7650"))
+			draw_rect(Rect2(x + 3.0, FIELD_AREA.end.y + 8.0, 34.0, 3.0), Color("#9a7650"))
 	for row in range(6):
 		var y := FIELD_AREA.position.y + 18 + row * 32
 		draw_line(Vector2(FIELD_AREA.position.x, y), Vector2(FIELD_AREA.end.x, y), Color("#c09a64"), 4.0)
@@ -616,6 +650,12 @@ func _draw_work_areas() -> void:
 	# Berry bushes
 	for point in [Vector2(720, 225), Vector2(760, 275), Vector2(705, 320), Vector2(755, 345)]:
 		_draw_bush(point)
+	# A timber chopping block and scattered chips make the wood worksite readable.
+	draw_rect(Rect2(1630, 347, 34, 13), Color("#6d5037"))
+	draw_rect(Rect2(1634, 345, 26, 10), Color("#a17a4e"))
+	draw_rect(Rect2(1638, 347, 4, 6), Color("#d2b27d"))
+	for chip in [Vector2(1622, 365), Vector2(1666, 356), Vector2(1628, 342)]:
+		draw_rect(Rect2(chip, Vector2(5, 2)), Color("#d0af78"))
 
 func _draw_home(home_id: int) -> void:
 	var home := _home_rect(home_id)
@@ -681,3 +721,5 @@ func _draw_resident(person: Dictionary, resident_index: int) -> void:
 
 func _draw_tree_label(area: Rect2, label: String) -> void:
 	draw_string(ThemeDB.fallback_font, area.position + Vector2(0, -10), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#354238"))
+
+
