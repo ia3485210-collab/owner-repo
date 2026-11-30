@@ -32,7 +32,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force build | Out-Null
-          godot --headless --path . --export-release "Windows Desktop" build/LivingWorld.exe
+          $godotConsole = Join-Path $env:USERPROFILE "godot/Godot_v4.7.2-stable_win64_console.exe"
+          & $godotConsole --headless --path . --export-release "Windows Desktop" "$PWD/build/LivingWorld.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "build/LivingWorld.exe")) {
+            Get-ChildItem -Path . -File -Recurse | Select-Object -ExpandProperty FullName
+            throw "Godot did not create build/LivingWorld.exe"
+          }
 
       - name: Save preview download
         uses: actions/upload-artifact@v4
