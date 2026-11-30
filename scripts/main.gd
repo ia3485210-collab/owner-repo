@@ -74,6 +74,7 @@ func _make_resident(person_name: String, home_id: int, shirt: Color, bed_side: i
 		"bed_side": bed_side,
 		"position": start,
 		"target": start,
+		"facing": Vector2(0.0, 1.0),
 		"hunger": 20.0 + float(home_id * 5),
 		"thirst": 16.0 + float(bed_side * 5),
 		"energy": 86.0 - float(bed_side * 7),
@@ -235,6 +236,11 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 	var pos: Vector2 = person.position
 	var target: Vector2 = person.target
 	if pos.distance_to(target) > 3.0:
+		var direction := target - pos
+		if absf(direction.x) > absf(direction.y):
+			person.facing = Vector2(signf(direction.x), 0.0)
+		else:
+			person.facing = Vector2(0.0, signf(direction.y))
 		person.position = pos.move_toward(target, WALK_SPEED * real_delta * sim_speed)
 		return
 
@@ -334,15 +340,26 @@ func _start_work(index: int) -> void:
 	person.job = job
 	person.sleeping = false
 	person.mode = "moving"
+	var destination := _work_spot(index, job)
 	if job == "food":
 		person.action = "Working the field"
-		_set_outbound_route(index, Vector2(480.0 + randf_range(-45.0, 45.0), 260.0 + randf_range(-30.0, 30.0)), "food")
 	elif job == "water":
 		person.action = "Collecting water"
-		_set_outbound_route(index, WELL_POSITION + Vector2(randf_range(-22.0, 22.0), randf_range(-14.0, 14.0)), "water")
 	else:
 		person.action = "Cutting firewood"
-		_set_outbound_route(index, Vector2(1500.0 + randf_range(-55.0, 55.0), 260.0 + randf_range(-45.0, 45.0)), "wood")
+	_set_outbound_route(index, destination, job)
+
+func _work_spot(index: int, job: String) -> Vector2:
+	var column := index % 2
+	var row := int(index / 2)
+	match job:
+		"food":
+			return Vector2(FIELD_AREA.position.x + 75.0 + float(column) * 180.0, FIELD_AREA.position.y + 48.0 + float(row) * 100.0)
+		"water":
+			var side := -45.0 if column == 0 else 45.0
+			return WELL_POSITION + Vector2(side, 48.0 + float(row) * 35.0)
+		_:
+			return Vector2(1500.0 + float(column) * 95.0, 335.0 + float(row) * 50.0)
 
 func _door_inside(home_id: int) -> Vector2:
 	return Vector2(HOUSE_ORIGINS[home_id].x + HOUSE_SIZE.x * 0.5, HOUSE_ORIGINS[home_id].y + 276.0)
@@ -436,9 +453,18 @@ func _choose_job() -> String:
 	var food_gap := (float(STOCK_TARGETS.food) - float(stocks.food)) / float(STOCK_TARGETS.food)
 	var water_gap := (float(STOCK_TARGETS.water) - float(stocks.water)) / float(STOCK_TARGETS.water)
 	var wood_gap := (float(STOCK_TARGETS.wood) - float(stocks.wood)) / float(STOCK_TARGETS.wood)
-	if food_gap >= water_gap and food_gap >= wood_gap:
+	var crew := {"food": 0, "water": 0, "wood": 0}
+	for resident in residents:
+		var action := String(resident.action)
+		if String(resident.mode) == "work" or action in ["Working the field", "Collecting water", "Cutting firewood"]:
+			var assigned_job := String(resident.job)
+			crew[assigned_job] = int(crew[assigned_job]) + 1
+	var food_score := food_gap - float(crew.food) * 0.24
+	var water_score := water_gap - float(crew.water) * 0.24
+	var wood_score := wood_gap - float(crew.wood) * 0.24
+	if food_score >= water_score and food_score >= wood_score:
 		return "food"
-	if water_gap >= wood_gap:
+	if water_score >= wood_score:
 		return "water"
 	return "wood"
 
@@ -844,16 +870,20 @@ func _draw_resident(person: Dictionary, resident_index: int) -> void:
 		draw_rect(Rect2(p + Vector2(-12, -20), Vector2(24, 2)), Color("#a9b09a"))
 		draw_rect(Rect2(p + Vector2(-2, -10), Vector2(4, 3)), Color("#758276"))
 	else:
-		var walking := String(person.mode) == "moving"
+		var walking := String(person.mode) == "moving" or p.distance_to(person.target) > 3.0
 		var frame := 1 if walking and int(floor(float(person.step) * 1.5)) % 2 == 0 else 0
 		var atlas_x := float(resident_index * 2 + frame) * 32.0
+		var facing: Vector2 = person.facing
+		var angle := atan2(facing.y, facing.x) - PI * 0.5
+		draw_set_transform(p, angle, Vector2.ONE)
 		draw_texture_rect_region(
 			RESIDENT_ATLAS,
-			Rect2(p + Vector2(-16, -42), Vector2(32, 48)),
+			Rect2(Vector2(-16, -48), Vector2(32, 48)),
 			Rect2(atlas_x, 0.0, 32.0, 48.0)
 		)
 		if String(person.mode) == "work":
-			_draw_work_prop(person, p)
+			_draw_work_prop(person)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var font := ThemeDB.fallback_font
 	if bool(person.sleeping):
 		draw_string(font, p + Vector2(17, -31), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#30382f"))
@@ -861,9 +891,9 @@ func _draw_resident(person: Dictionary, resident_index: int) -> void:
 	draw_string(font, p + Vector2(-33, -47), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#30382f"))
 	draw_string(font, p + Vector2(-34, -48), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#eee8d7"))
 
-func _draw_work_prop(person: Dictionary, p: Vector2) -> void:
+func _draw_work_prop(person: Dictionary) -> void:
 	var bob := sin(float(person.step) * 5.0) * 2.0
-	var hand := p + Vector2(14.0, -23.0 + bob)
+	var hand := Vector2(14.0, -25.0 + bob)
 	match String(person.job):
 		"food":
 			# Short handled sickle, with a warm metal edge.
