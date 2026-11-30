@@ -277,7 +277,7 @@ func _start_sleep(index: int) -> void:
 	var side := -12.0 if int(person.bed_side) == 0 else 12.0
 	person.action = "Going to sleep"
 	person.mode = "moving"
-	person.sleeping = true
+	person.sleeping = false
 	_route_home(index, bed_center + Vector2(side, 8.0))
 
 func _start_need_action(index: int, need: String) -> void:
@@ -448,6 +448,7 @@ func _arrive_at_destination(index: int) -> void:
 	if mode == "moving" and String(person.action) == "Going to sleep":
 		person.mode = "sleep"
 		person.action = "Sleeping"
+		person.sleeping = true
 		return
 	if mode == "moving" and (String(person.action) == "Returning home" or String(person.action) == "Heading home"):
 		person.mode = "idle"
@@ -883,5 +884,4 @@ func _draw_work_prop(person: Dictionary, p: Vector2) -> void:
 
 func _draw_tree_label(area: Rect2, label: String) -> void:
 	draw_string(ThemeDB.fallback_font, area.position + Vector2(0, -10), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#354238"))
-
 
