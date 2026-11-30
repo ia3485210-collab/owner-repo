@@ -706,18 +706,54 @@ func _draw_bush(point: Vector2) -> void:
 
 func _draw_resident(person: Dictionary, resident_index: int) -> void:
 	var p: Vector2 = person.position
-	var walking := String(person.mode) == "moving"
-	var frame := 1 if walking and int(floor(float(person.step) * 1.5)) % 2 == 0 else 0
-	var atlas_x := float(resident_index * 2 + frame) * 32.0
-	draw_texture_rect_region(
-		RESIDENT_ATLAS,
-		Rect2(p + Vector2(-16, -42), Vector2(32, 48)),
-		Rect2(atlas_x, 0.0, 32.0, 48.0)
-	)
+	if bool(person.sleeping):
+		# From above, the sleeper is tucked under a quilt with only their face showing.
+		draw_rect(Rect2(p + Vector2(-19, -34), Vector2(38, 39)), Color("#514335"))
+		draw_rect(Rect2(p + Vector2(-16, -32), Vector2(32, 34)), Color("#65736b"))
+		draw_rect(Rect2(p + Vector2(-14, -30), Vector2(28, 29)), Color("#879184"))
+		draw_rect(Rect2(p + Vector2(-12, -40), Vector2(24, 10)), Color("#d1c4a5"))
+		draw_rect(Rect2(p + Vector2(-8, -38), Vector2(16, 6)), Color("#e1d7c2"))
+		draw_rect(Rect2(p + Vector2(-4, -35), Vector2(8, 3)), Color("#d5aa5a"))
+		draw_rect(Rect2(p + Vector2(-12, -20), Vector2(24, 2)), Color("#a9b09a"))
+		draw_rect(Rect2(p + Vector2(-2, -10), Vector2(4, 3)), Color("#758276"))
+	else:
+		var walking := String(person.mode) == "moving"
+		var frame := 1 if walking and int(floor(float(person.step) * 1.5)) % 2 == 0 else 0
+		var atlas_x := float(resident_index * 2 + frame) * 32.0
+		draw_texture_rect_region(
+			RESIDENT_ATLAS,
+			Rect2(p + Vector2(-16, -42), Vector2(32, 48)),
+			Rect2(atlas_x, 0.0, 32.0, 48.0)
+		)
+		if String(person.mode) == "work":
+			_draw_work_prop(person, p)
 	var font := ThemeDB.fallback_font
 	if bool(person.sleeping):
-		draw_string(font, p + Vector2(14, -24), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#d8d0bc"))
-	draw_string(font, p + Vector2(-34, -47), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#eee8d7"))
+		draw_string(font, p + Vector2(17, -31), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#30382f"))
+		draw_string(font, p + Vector2(16, -32), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e2ddc7"))
+	draw_string(font, p + Vector2(-33, -47), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#30382f"))
+	draw_string(font, p + Vector2(-34, -48), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#eee8d7"))
+
+func _draw_work_prop(person: Dictionary, p: Vector2) -> void:
+	var bob := sin(float(person.step) * 5.0) * 2.0
+	var hand := p + Vector2(14.0, -23.0 + bob)
+	match String(person.job):
+		"food":
+			# Short handled sickle, with a warm metal edge.
+			draw_line(hand, hand + Vector2(7.0, 8.0), Color("#554638"), 3.0)
+			draw_rect(Rect2(hand + Vector2(5.0, 6.0), Vector2(6.0, 3.0)), Color("#c9c1a2"))
+			draw_rect(Rect2(hand + Vector2(8.0, 4.0), Vector2(3.0, 3.0)), Color("#e0d7bd"))
+		"water":
+			# A dark wooden pail with a visible rim and cool water.
+			draw_rect(Rect2(hand + Vector2(1.0, 5.0), Vector2(10.0, 9.0)), Color("#654b35"))
+			draw_rect(Rect2(hand + Vector2(3.0, 7.0), Vector2(6.0, 5.0)), Color("#66898a"))
+			draw_rect(Rect2(hand, Vector2(12.0, 3.0)), Color("#b99765"))
+			draw_line(hand + Vector2(2.0, 3.0), hand + Vector2(3.0, 6.0), Color("#d1b47a"), 1.0)
+		_:
+			# A small hand axe used at the woodlot.
+			draw_line(hand + Vector2(4.0, 11.0), hand + Vector2(8.0, 1.0), Color("#725238"), 3.0)
+			draw_rect(Rect2(hand + Vector2(5.0, -1.0), Vector2(9.0, 5.0)), Color("#b8b8a3"))
+			draw_rect(Rect2(hand + Vector2(11.0, 0.0), Vector2(3.0, 3.0)), Color("#ddd6bd"))
 
 func _draw_tree_label(area: Rect2, label: String) -> void:
 	draw_string(ThemeDB.fallback_font, area.position + Vector2(0, -10), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#354238"))
