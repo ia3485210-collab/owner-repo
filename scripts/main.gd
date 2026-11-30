@@ -496,8 +496,9 @@ func _toggle_pause() -> void:
 
 func _set_speed(value: float) -> void:
 	sim_speed = value
+	var speed_values: Array[float] = [1.0, 2.0, 4.0]
 	for i in range(speed_buttons.size()):
-		var selected := [1.0, 2.0, 4.0][i] == value
+		var selected: bool = speed_values[i] == value
 		_set_button_active(speed_buttons[i], selected)
 
 func _update_button_states() -> void:
