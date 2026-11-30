@@ -569,9 +569,12 @@ func _arrive_at_destination(index: int) -> void:
 		person.timer = 10.0 if String(person.action) == "Washing up" else 16.0
 		return
 	if mode == "moving" and (String(person.action) == "Returning home" or String(person.action) == "Heading home"):
+		var arrived_from_work := String(person.action) == "Returning home"
 		person.mode = "idle"
 		person.action = "At home"
 		person.decision_delay = 10.0
+		if arrived_from_work:
+			_set_couple_greeting(index)
 		return
 	if mode == "moving" and String(person.action) == "Selling surplus at market":
 		var cargo := String(person.cargo)
@@ -608,7 +611,8 @@ func _arrive_at_destination(index: int) -> void:
 			person.action = "Talking with neighbors"
 			person.mode = "visit"
 			person.timer = 20.0
-			_set_couple_greeting(index)
+			person.speech = "Nice to see you."
+			person.speech_timer = 5.0
 		else:
 			person.action = "Working"
 			person.mode = "work"
@@ -690,6 +694,8 @@ func _set_couple_greeting(index: int) -> void:
 		return
 	var person: Dictionary = residents[index]
 	var partner: Dictionary = residents[partner_index]
+	if int(partner.home) != int(person.home) or bool(partner.sleeping) or not _is_inside_home(partner):
+		return
 	var lines: Array[String] = ["How was work?", "I saved you dinner.", "Good to see you.", "Long day today."]
 	person.speech = lines[randi_range(0, lines.size() - 1)]
 	person.speech_timer = 5.0
