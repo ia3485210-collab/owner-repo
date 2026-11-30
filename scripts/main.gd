@@ -60,10 +60,10 @@ func _process(delta: float) -> void:
 
 func _seed_residents() -> void:
 	residents = [
-		_make_resident("Mara", 0, Color("#718b70"), 0, Vector2(376, 846)),
-		_make_resident("Eren", 0, Color("#947553"), 1, Vector2(420, 852)),
-		_make_resident("Sana", 1, Color("#7e8293"), 0, Vector2(1336, 846)),
-		_make_resident("Idris", 1, Color("#9b7566"), 1, Vector2(1380, 852))
+		_make_resident("Mara", 0, Color("#718b70"), 0, Vector2(380, 785)),
+		_make_resident("Eren", 0, Color("#947553"), 1, Vector2(466, 785)),
+		_make_resident("Sana", 1, Color("#7e8293"), 0, Vector2(1340, 785)),
+		_make_resident("Idris", 1, Color("#9b7566"), 1, Vector2(1426, 785))
 	]
 
 func _make_resident(person_name: String, home_id: int, shirt: Color, bed_side: int, start: Vector2) -> Dictionary:
@@ -86,7 +86,10 @@ func _make_resident(person_name: String, home_id: int, shirt: Color, bed_side: i
 		"step": 0.0,
 		"sleeping": false,
 		"trade_partner": -1,
-		"cargo": ""
+		"cargo": "",
+		"route": [],
+		"route_index": 0,
+		"route_kind": ""
 	}
 
 func _build_camera() -> void:
@@ -236,6 +239,14 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 		return
 
 	if String(person.mode) == "moving" or String(person.mode) == "eat" or String(person.mode) == "drink" or String(person.mode) == "rest":
+		var route: Array = person.route
+		var route_index := int(person.route_index)
+		if String(person.mode) == "moving" and route_index + 1 < route.size():
+			person.route_index = route_index + 1
+			person.target = route[route_index + 1]
+			return
+		person.route = []
+		person.route_index = 0
 		_arrive_at_destination(index)
 		return
 
@@ -267,7 +278,7 @@ func _start_sleep(index: int) -> void:
 	person.action = "Going to sleep"
 	person.mode = "moving"
 	person.sleeping = true
-	person.target = bed_center + Vector2(side, 8.0)
+	_route_home(index, bed_center + Vector2(side, 8.0))
 
 func _start_need_action(index: int, need: String) -> void:
 	var person: Dictionary = residents[index]
@@ -288,7 +299,17 @@ func _start_neighbor_visit(index: int) -> void:
 	person.sleeping = false
 	person.mode = "moving"
 	person.action = "Visiting the other home"
-	person.target = Vector2(target_home.position.x + 210.0, target_home.position.y + 245.0)
+	person.route_kind = "visit"
+	var route: Array[Vector2] = [
+		_door_inside(int(person.home)),
+		_door_outside(int(person.home)),
+		Vector2(HOUSE_ORIGINS[int(person.home)].x + HOUSE_SIZE.x * 0.5, 866.0),
+		Vector2(target_home.position.x + HOUSE_SIZE.x * 0.5, 866.0),
+		_door_outside(other_home),
+		_door_inside(other_home),
+		Vector2(target_home.position.x + 210.0, target_home.position.y + 245.0)
+	]
+	_set_route(index, route)
 
 func _surplus_cargo() -> String:
 	for resource in ["food", "water", "wood"]:
@@ -305,7 +326,7 @@ func _start_market_trip(index: int) -> void:
 	person.sleeping = false
 	person.mode = "moving"
 	person.action = "Selling surplus at market"
-	person.target = MARKET_POSITION + Vector2(-30.0, 22.0)
+	_set_outbound_route(index, MARKET_POSITION + Vector2(-30.0, 22.0), "market")
 
 func _start_work(index: int) -> void:
 	var person: Dictionary = residents[index]
@@ -315,13 +336,101 @@ func _start_work(index: int) -> void:
 	person.mode = "moving"
 	if job == "food":
 		person.action = "Working the field"
-		person.target = Vector2(480.0 + randf_range(-45.0, 45.0), 260.0 + randf_range(-30.0, 30.0))
+		_set_outbound_route(index, Vector2(480.0 + randf_range(-45.0, 45.0), 260.0 + randf_range(-30.0, 30.0)), "food")
 	elif job == "water":
 		person.action = "Collecting water"
-		person.target = WELL_POSITION + Vector2(randf_range(-22.0, 22.0), randf_range(-14.0, 14.0))
+		_set_outbound_route(index, WELL_POSITION + Vector2(randf_range(-22.0, 22.0), randf_range(-14.0, 14.0)), "water")
 	else:
 		person.action = "Cutting firewood"
-		person.target = Vector2(1500.0 + randf_range(-55.0, 55.0), 260.0 + randf_range(-45.0, 45.0))
+		_set_outbound_route(index, Vector2(1500.0 + randf_range(-55.0, 55.0), 260.0 + randf_range(-45.0, 45.0)), "wood")
+
+func _door_inside(home_id: int) -> Vector2:
+	return Vector2(HOUSE_ORIGINS[home_id].x + HOUSE_SIZE.x * 0.5, HOUSE_ORIGINS[home_id].y + 276.0)
+
+func _door_outside(home_id: int) -> Vector2:
+	return Vector2(HOUSE_ORIGINS[home_id].x + HOUSE_SIZE.x * 0.5, HOUSE_ORIGINS[home_id].y + 307.0)
+
+func _set_route(index: int, points: Array[Vector2]) -> void:
+	var person: Dictionary = residents[index]
+	person.route = points
+	person.route_index = 0
+	if not points.is_empty():
+		person.target = points[0]
+
+func _set_outbound_route(index: int, destination: Vector2, route_kind: String) -> void:
+	var person: Dictionary = residents[index]
+	var home_id := int(person.home)
+	var door_x := HOUSE_ORIGINS[home_id].x + HOUSE_SIZE.x * 0.5
+	var road_x := 860.0
+	var approach_y := 410.0
+	match route_kind:
+		"food":
+			road_x = 480.0
+			approach_y = 390.0
+		"wood":
+			road_x = 1495.0
+			approach_y = 390.0
+		"water":
+			road_x = 870.0
+			approach_y = 410.0
+		"market":
+			road_x = 860.0
+			approach_y = 480.0
+	person.route_kind = route_kind
+	var route: Array[Vector2] = [
+		_door_inside(home_id),
+		_door_outside(home_id),
+		Vector2(door_x, 866.0),
+		Vector2(road_x, 866.0),
+		Vector2(road_x, approach_y),
+		destination
+	]
+	_set_route(index, route)
+
+func _route_home(index: int, destination: Vector2) -> void:
+	var person: Dictionary = residents[index]
+	var home_id := int(person.home)
+	var door_x := HOUSE_ORIGINS[home_id].x + HOUSE_SIZE.x * 0.5
+	var route: Array[Vector2] = []
+	var route_kind := String(person.route_kind)
+	if route_kind == "visit":
+		var visit_home := 1 - home_id
+		var visit_x := HOUSE_ORIGINS[visit_home].x + HOUSE_SIZE.x * 0.5
+		route.append(_door_inside(visit_home))
+		route.append(_door_outside(visit_home))
+		route.append(Vector2(visit_x, 866.0))
+		route.append(Vector2(door_x, 866.0))
+	else:
+		var road_x := 860.0
+		var approach_y := 410.0
+		match route_kind:
+			"food":
+				road_x = 480.0
+				approach_y = 390.0
+			"wood":
+				road_x = 1495.0
+				approach_y = 390.0
+			"water":
+				road_x = 870.0
+				approach_y = 410.0
+			"market":
+				road_x = 860.0
+				approach_y = 480.0
+		if String(person.action) == "Going to sleep" and _is_inside_home(person):
+			route.append(destination)
+		else:
+			route.append(Vector2(road_x, person.position.y))
+			route.append(Vector2(road_x, approach_y))
+			route.append(Vector2(road_x, 866.0))
+			route.append(Vector2(door_x, 866.0))
+			route.append(_door_outside(home_id))
+			route.append(_door_inside(home_id))
+			route.append(destination)
+	if route_kind == "visit":
+		route.append(_door_outside(home_id))
+		route.append(_door_inside(home_id))
+		route.append(destination)
+	_set_route(index, route)
 
 func _choose_job() -> String:
 	var food_gap := (float(STOCK_TARGETS.food) - float(stocks.food)) / float(STOCK_TARGETS.food)
@@ -401,7 +510,7 @@ func _finish_activity(index: int) -> void:
 		person.action = "Returning home"
 		person.mode = "moving"
 		var home := _home_rect(int(person.home))
-		person.target = Vector2(home.position.x + HOUSE_SIZE.x * 0.5, home.position.y + HOUSE_SIZE.y + 18.0)
+		_route_home(index, Vector2(home.position.x + HOUSE_SIZE.x * 0.5, home.position.y + 250.0))
 	elif mode == "visit":
 		var partner_index := int(person.trade_partner)
 		if partner_index >= 0 and partner_index < residents.size() and int(stocks.food) > 0:
@@ -415,7 +524,7 @@ func _finish_activity(index: int) -> void:
 		person.action = "Heading home"
 		person.mode = "moving"
 		var home := _home_rect(int(person.home))
-		person.target = Vector2(home.position.x + HOUSE_SIZE.x * 0.5, home.position.y + HOUSE_SIZE.y + 18.0)
+		_route_home(index, Vector2(home.position.x + HOUSE_SIZE.x * 0.5, home.position.y + 250.0))
 	elif mode == "sleep":
 		person.action = "Sleeping"
 		person.sleeping = true
@@ -430,7 +539,7 @@ func _finish_activity(index: int) -> void:
 		person.action = "Returning home"
 		person.mode = "moving"
 		var home := _home_rect(int(person.home))
-		person.target = Vector2(home.position.x + HOUSE_SIZE.x * 0.5, home.position.y + HOUSE_SIZE.y + 18.0)
+		_route_home(index, Vector2(home.position.x + HOUSE_SIZE.x * 0.5, home.position.y + 250.0))
 	elif mode == "eat" or mode == "drink" or mode == "rest":
 		person.mode = "idle"
 		person.action = "At home"
@@ -522,7 +631,11 @@ func _refresh_ui() -> void:
 		return
 	var hour := int(sim_minutes / 60.0)
 	var minute := int(fmod(sim_minutes, 60.0))
-	ui_clock.text = "DAY %d   %02d:%02d" % [day_number, hour, minute]
+	var period := "AM" if hour < 12 else "PM"
+	var hour_12 := hour % 12
+	if hour_12 == 0:
+		hour_12 = 12
+	ui_clock.text = "DAY %d   %02d:%02d %s" % [day_number, hour_12, minute, period]
 	ui_stores.text = "FOOD  %d     WATER  %d     FIREWOOD  %d     COINS  %d" % [
 		int(stocks.food), int(stocks.water), int(stocks.wood), _total_coins()
 	]
@@ -590,6 +703,15 @@ func _draw_terrain() -> void:
 	draw_rect(Rect2(800, 410, 115, 470), Color("#c3b28e"))
 	draw_rect(Rect2(800, 410, 430, 70), Color("#b4a27e"))
 	draw_rect(Rect2(820, 420, 385, 48), Color("#cbbb98"))
+	# Packed-earth lanes lead from the main road to each place where people work.
+	draw_rect(Rect2(452, 365, 56, 505), Color("#b7a47f"))
+	draw_rect(Rect2(1467, 365, 56, 505), Color("#b7a47f"))
+	draw_rect(Rect2(842, 335, 56, 85), Color("#b7a47f"))
+	draw_rect(Rect2(842, 477, 56, 36), Color("#b7a47f"))
+	draw_rect(Rect2(459, 378, 3, 475), Color("#c9b793"))
+	draw_rect(Rect2(1474, 378, 3, 475), Color("#c9b793"))
+	draw_rect(Rect2(849, 348, 3, 56), Color("#c9b793"))
+	draw_rect(Rect2(849, 484, 3, 24), Color("#c9b793"))
 	# Uneven stepping stones make the village paths feel walked in.
 	for stone in range(26):
 		var x := float(stone) * 69.0 - 12.0
@@ -598,6 +720,10 @@ func _draw_terrain() -> void:
 	for stone in range(8):
 		var y := 500.0 + float(stone) * 45.0
 		draw_rect(Rect2(846.0 + float((stone * 11) % 9), y, 24.0, 3.0), Color("#d5c5a3"))
+	for stone in range(10):
+		var y := 405.0 + float(stone) * 43.0
+		draw_rect(Rect2(464.0 + float((stone * 7) % 14), y, 26.0, 3.0), Color("#cabb99"))
+		draw_rect(Rect2(1480.0 + float((stone * 9) % 13), y, 26.0, 3.0), Color("#cabb99"))
 	# A few worn grass edges soften the broad packed-earth junction.
 	for tuft in [Vector2(790, 475), Vector2(795, 492), Vector2(918, 478), Vector2(920, 500), Vector2(786, 690), Vector2(918, 726)]:
 		draw_rect(Rect2(tuft, Vector2(6, 2)), Color("#82966e"))
