@@ -2,11 +2,11 @@ extends Node2D
 
 const WORLD_SIZE := Vector2(1760, 1040)
 const HOUSE_SIZE := Vector2(460, 300)
-const HOUSE_ORIGINS := [Vector2(170, 530), Vector2(1130, 530)]
-const FIELD_AREA := Rect2(315, 160, 350, 230)
-const WOODLOT_AREA := Rect2(1390, 145, 265, 245)
-const WELL_POSITION := Vector2(900, 360)
-const MARKET_POSITION := Vector2(900, 475)
+var house_origins: Array[Vector2] = [Vector2(170, 530), Vector2(1130, 530)]
+var field_area := Rect2(315, 160, 350, 230)
+var woodlot_area := Rect2(1390, 145, 265, 245)
+var well_position := Vector2(900, 360)
+var market_position := Vector2(900, 475)
 const STOCK_TARGETS := {"food": 14, "water": 10, "wood": 8}
 const WALK_SPEED := 78.0
 const RESIDENT_ATLAS := preload("res://assets/residents.svg")
@@ -31,13 +31,21 @@ var ui_stores: Label
 var button_home_one: Button
 var button_home_two: Button
 var button_auto: Button
+var button_layout: Button
+var button_reset_layout: Button
 var button_pause: Button
 var speed_buttons: Array[Button] = []
 var refresh_timer := 0.0
 var terrain_details: Array[Dictionary] = []
+var layout_mode := false
+var paused_before_layout := false
+var dragged_layout_object: Dictionary = {}
+var layout_drag_offset := Vector2.ZERO
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	set_process_unhandled_input(true)
+	_load_layout()
 	_seed_residents()
 	_seed_terrain_details()
 	_build_camera()
@@ -57,6 +65,37 @@ func _process(delta: float) -> void:
 			refresh_timer = 0.0
 			_refresh_ui()
 		queue_redraw()
+
+func _load_layout() -> void:
+	var config := ConfigFile.new()
+	if config.load("user://village_layout.cfg") != OK:
+		return
+	for home_id in range(2):
+		var saved_house: Variant = config.get_value("layout", "house_%d" % home_id, house_origins[home_id])
+		if saved_house is Vector2:
+			house_origins[home_id] = saved_house
+	var saved_field: Variant = config.get_value("layout", "field", field_area.position)
+	var saved_woodlot: Variant = config.get_value("layout", "woodlot", woodlot_area.position)
+	var saved_well: Variant = config.get_value("layout", "well", well_position)
+	var saved_market: Variant = config.get_value("layout", "market", market_position)
+	if saved_field is Vector2:
+		field_area.position = saved_field
+	if saved_woodlot is Vector2:
+		woodlot_area.position = saved_woodlot
+	if saved_well is Vector2:
+		well_position = saved_well
+	if saved_market is Vector2:
+		market_position = saved_market
+
+func _save_layout() -> void:
+	var config := ConfigFile.new()
+	for home_id in range(2):
+		config.set_value("layout", "house_%d" % home_id, house_origins[home_id])
+	config.set_value("layout", "field", field_area.position)
+	config.set_value("layout", "woodlot", woodlot_area.position)
+	config.set_value("layout", "well", well_position)
+	config.set_value("layout", "market", market_position)
+	config.save("user://village_layout.cfg")
 
 func _seed_residents() -> void:
 	residents = [
@@ -152,6 +191,14 @@ func _build_ui() -> void:
 	button_auto = _make_button("AUTO VIEW", false)
 	button_auto.pressed.connect(_toggle_auto_camera)
 	lower.add_child(button_auto)
+
+	button_layout = _make_button("EDIT MAP", false)
+	button_layout.pressed.connect(_toggle_layout_mode)
+	lower.add_child(button_layout)
+	button_reset_layout = _make_button("RESET MAP", false)
+	button_reset_layout.visible = false
+	button_reset_layout.pressed.connect(_reset_layout)
+	lower.add_child(button_reset_layout)
 
 	button_pause = _make_button("PAUSE", false)
 	button_pause.pressed.connect(_toggle_pause)
@@ -308,7 +355,7 @@ func _start_neighbor_visit(index: int) -> void:
 	var route: Array[Vector2] = [
 		_door_inside(int(person.home)),
 		_door_outside(int(person.home)),
-		Vector2(HOUSE_ORIGINS[int(person.home)].x + HOUSE_SIZE.x * 0.5, 866.0),
+		Vector2(house_origins[int(person.home)].x + HOUSE_SIZE.x * 0.5, 866.0),
 		Vector2(target_home.position.x + HOUSE_SIZE.x * 0.5, 866.0),
 		_door_outside(other_home),
 		_door_inside(other_home),
@@ -331,7 +378,7 @@ func _start_market_trip(index: int) -> void:
 	person.sleeping = false
 	person.mode = "moving"
 	person.action = "Selling surplus at market"
-	_set_outbound_route(index, MARKET_POSITION + Vector2(-30.0, 22.0), "market")
+	_set_outbound_route(index, market_position + Vector2(-30.0, 22.0), "market")
 
 func _start_work(index: int) -> void:
 	var person: Dictionary = residents[index]
@@ -353,18 +400,18 @@ func _work_spot(index: int, job: String) -> Vector2:
 	var row := int(index / 2)
 	match job:
 		"food":
-			return Vector2(FIELD_AREA.position.x + 75.0 + float(column) * 180.0, FIELD_AREA.position.y + 48.0 + float(row) * 100.0)
+			return Vector2(field_area.position.x + field_area.size.x * (0.28 + float(column) * 0.44), field_area.position.y + field_area.size.y * (0.28 + float(row) * 0.44))
 		"water":
 			var side := -45.0 if column == 0 else 45.0
-			return WELL_POSITION + Vector2(side, 48.0 + float(row) * 35.0)
+			return well_position + Vector2(side, 48.0 + float(row) * 35.0)
 		_:
-			return Vector2(1500.0 + float(column) * 95.0, 335.0 + float(row) * 50.0)
+			return Vector2(woodlot_area.position.x + woodlot_area.size.x * (0.35 + float(column) * 0.30), woodlot_area.position.y + woodlot_area.size.y * (0.60 + float(row) * 0.20))
 
 func _door_inside(home_id: int) -> Vector2:
-	return Vector2(HOUSE_ORIGINS[home_id].x + HOUSE_SIZE.x * 0.5, HOUSE_ORIGINS[home_id].y + 276.0)
+	return Vector2(house_origins[home_id].x + HOUSE_SIZE.x * 0.5, house_origins[home_id].y + 276.0)
 
 func _door_outside(home_id: int) -> Vector2:
-	return Vector2(HOUSE_ORIGINS[home_id].x + HOUSE_SIZE.x * 0.5, HOUSE_ORIGINS[home_id].y + 307.0)
+	return Vector2(house_origins[home_id].x + HOUSE_SIZE.x * 0.5, house_origins[home_id].y + 307.0)
 
 func _set_route(index: int, points: Array[Vector2]) -> void:
 	var person: Dictionary = residents[index]
@@ -376,22 +423,9 @@ func _set_route(index: int, points: Array[Vector2]) -> void:
 func _set_outbound_route(index: int, destination: Vector2, route_kind: String) -> void:
 	var person: Dictionary = residents[index]
 	var home_id := int(person.home)
-	var door_x: float = float(HOUSE_ORIGINS[home_id].x) + HOUSE_SIZE.x * 0.5
-	var road_x := 860.0
-	var approach_y := 410.0
-	match route_kind:
-		"food":
-			road_x = 480.0
-			approach_y = 390.0
-		"wood":
-			road_x = 1495.0
-			approach_y = 390.0
-		"water":
-			road_x = 870.0
-			approach_y = 410.0
-		"market":
-			road_x = 860.0
-			approach_y = 480.0
+	var door_x: float = house_origins[home_id].x + HOUSE_SIZE.x * 0.5
+	var road_x := _work_road_x(route_kind)
+	var approach_y := _work_approach_y(route_kind)
 	person.route_kind = route_kind
 	var route: Array[Vector2] = [
 		_door_inside(home_id),
@@ -406,32 +440,19 @@ func _set_outbound_route(index: int, destination: Vector2, route_kind: String) -
 func _route_home(index: int, destination: Vector2) -> void:
 	var person: Dictionary = residents[index]
 	var home_id := int(person.home)
-	var door_x: float = float(HOUSE_ORIGINS[home_id].x) + HOUSE_SIZE.x * 0.5
+	var door_x: float = float(house_origins[home_id].x) + HOUSE_SIZE.x * 0.5
 	var route: Array[Vector2] = []
 	var route_kind := String(person.route_kind)
 	if route_kind == "visit":
 		var visit_home := 1 - home_id
-		var visit_x: float = float(HOUSE_ORIGINS[visit_home].x) + HOUSE_SIZE.x * 0.5
+		var visit_x: float = float(house_origins[visit_home].x) + HOUSE_SIZE.x * 0.5
 		route.append(_door_inside(visit_home))
 		route.append(_door_outside(visit_home))
 		route.append(Vector2(visit_x, 866.0))
 		route.append(Vector2(door_x, 866.0))
 	else:
-		var road_x := 860.0
-		var approach_y := 410.0
-		match route_kind:
-			"food":
-				road_x = 480.0
-				approach_y = 390.0
-			"wood":
-				road_x = 1495.0
-				approach_y = 390.0
-			"water":
-				road_x = 870.0
-				approach_y = 410.0
-			"market":
-				road_x = 860.0
-				approach_y = 480.0
+		var road_x := _work_road_x(route_kind)
+		var approach_y := _work_approach_y(route_kind)
 		if String(person.action) == "Going to sleep" and _is_inside_home(person):
 			route.append(destination)
 		else:
@@ -447,6 +468,42 @@ func _route_home(index: int, destination: Vector2) -> void:
 		route.append(_door_inside(home_id))
 		route.append(destination)
 	_set_route(index, route)
+
+func _work_road_x(route_kind: String) -> float:
+	match route_kind:
+		"food":
+			return field_area.position.x + field_area.size.x * 0.5
+		"wood":
+			return woodlot_area.position.x + woodlot_area.size.x * 0.5
+		"water":
+			return well_position.x
+		"market":
+			return market_position.x
+	return 860.0
+
+func _work_approach_y(route_kind: String) -> float:
+	match route_kind:
+		"food":
+			return field_area.end.y + 20.0
+		"wood":
+			return woodlot_area.end.y + 20.0
+		"water":
+			return well_position.y + 64.0
+		"market":
+			return market_position.y + 43.0
+	return 410.0
+
+func _work_path_top_y(route_kind: String) -> float:
+	match route_kind:
+		"food":
+			return field_area.end.y
+		"wood":
+			return woodlot_area.end.y
+		"water":
+			return well_position.y + 45.0
+		"market":
+			return market_position.y + 34.0
+	return 390.0
 
 func _choose_job(index: int) -> String:
 	var food_gap := (float(STOCK_TARGETS.food) - float(stocks.food)) / float(STOCK_TARGETS.food)
@@ -584,7 +641,7 @@ func _finish_activity(index: int) -> void:
 		person.action = "At home"
 
 func _home_rect(home_id: int) -> Rect2:
-	return Rect2(HOUSE_ORIGINS[home_id], HOUSE_SIZE)
+	return Rect2(house_origins[home_id], HOUSE_SIZE)
 
 func _is_inside_home(person: Dictionary) -> bool:
 	var home := _home_rect(int(person.home))
@@ -592,6 +649,10 @@ func _is_inside_home(person: Dictionary) -> bool:
 
 func _update_camera(force: bool = false) -> void:
 	if camera == null:
+		return
+	if layout_mode:
+		camera.zoom = Vector2.ONE * 0.64
+		camera.global_position = WORLD_SIZE * 0.5
 		return
 	var focus := selected_home
 	if auto_camera:
@@ -622,6 +683,227 @@ func _update_camera(force: bool = false) -> void:
 	else:
 		camera.global_position = camera.global_position.lerp(desired_position, 0.08)
 
+func _toggle_layout_mode() -> void:
+	if layout_mode:
+		layout_mode = false
+		paused = paused_before_layout
+		button_layout.text = "EDIT MAP"
+		_save_layout()
+		_update_camera(true)
+	else:
+		paused_before_layout = paused
+		paused = true
+		layout_mode = true
+		button_layout.text = "DONE"
+		_update_camera(true)
+	_update_button_states()
+	_set_layout_controls()
+	_refresh_ui()
+	queue_redraw()
+
+func _set_layout_controls() -> void:
+	for button in [button_home_one, button_home_two, button_auto, button_pause]:
+		button.disabled = layout_mode
+	for button in speed_buttons:
+		button.disabled = layout_mode
+	button_reset_layout.visible = layout_mode
+
+func _reset_layout() -> void:
+	var default_houses: Array[Vector2] = [Vector2(170, 530), Vector2(1130, 530)]
+	for home_id in range(2):
+		var previous: Vector2 = house_origins[home_id]
+		_shift_people_with_house(home_id, Rect2(previous, HOUSE_SIZE).grow(12.0), default_houses[home_id] - previous)
+		house_origins[home_id] = default_houses[home_id]
+	var default_field := Rect2(315, 160, 350, 230)
+	var old_field := field_area
+	field_area = default_field
+	_shift_people_with_site("food", old_field, field_area.position - old_field.position)
+	var default_woodlot := Rect2(1390, 145, 265, 245)
+	var old_woodlot := woodlot_area
+	woodlot_area = default_woodlot
+	_shift_people_with_site("wood", old_woodlot, woodlot_area.position - old_woodlot.position)
+	var old_well_bounds := _layout_bounds("well", 0, well_position)
+	well_position = Vector2(900, 360)
+	_shift_people_with_site("water", old_well_bounds, well_position - old_well_bounds.get_center())
+	var old_market_bounds := _layout_bounds("market", 0, market_position)
+	market_position = Vector2(900, 475)
+	_shift_people_with_site("market", old_market_bounds, market_position - old_market_bounds.get_center())
+	_save_layout()
+	_update_camera(true)
+	_refresh_ui()
+	queue_redraw()
+
+func _layout_event_world_position(event_position: Vector2) -> Vector2:
+	return get_canvas_transform().affine_inverse() * event_position
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not layout_mode:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			var mouse_position := _layout_event_world_position(event.position)
+			dragged_layout_object = _layout_object_at(mouse_position)
+			if not dragged_layout_object.is_empty():
+				layout_drag_offset = Vector2(dragged_layout_object.position) - mouse_position
+				get_viewport().set_input_as_handled()
+		else:
+			var release_mouse := _layout_event_world_position(event.position)
+			if not dragged_layout_object.is_empty():
+				var kind := String(dragged_layout_object.kind)
+				var index := int(dragged_layout_object.index)
+				var proposed := _snap_layout_position(_clamp_layout_position(kind, release_mouse + layout_drag_offset))
+				var blocked := _layout_position_overlaps(kind, index, proposed)
+				if not blocked:
+					_apply_layout_position(kind, index, proposed)
+				dragged_layout_object.clear()
+				_save_layout()
+				queue_redraw()
+				get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and not dragged_layout_object.is_empty():
+		var kind := String(dragged_layout_object.kind)
+		var index := int(dragged_layout_object.index)
+		var proposed := _snap_layout_position(_clamp_layout_position(kind, _layout_event_world_position(event.position) + layout_drag_offset))
+		if not _layout_position_overlaps(kind, index, proposed):
+			_apply_layout_position(kind, index, proposed)
+			_update_camera(true)
+			queue_redraw()
+		get_viewport().set_input_as_handled()
+
+func _layout_object_at(point: Vector2) -> Dictionary:
+	for home_id in range(2):
+		if _home_rect(home_id).has_point(point):
+			return {"kind": "house", "index": home_id, "position": house_origins[home_id]}
+	if field_area.has_point(point):
+		return {"kind": "field", "index": 0, "position": field_area.position}
+	if woodlot_area.has_point(point):
+		return {"kind": "woodlot", "index": 0, "position": woodlot_area.position}
+	if Rect2(well_position - Vector2(48.0, 56.0), Vector2(96.0, 112.0)).has_point(point):
+		return {"kind": "well", "index": 0, "position": well_position}
+	if Rect2(market_position - Vector2(58.0, 44.0), Vector2(116.0, 88.0)).has_point(point):
+		return {"kind": "market", "index": 0, "position": market_position}
+	return {}
+
+func _snap_layout_position(point: Vector2) -> Vector2:
+	return Vector2(roundf(point.x / 16.0) * 16.0, roundf(point.y / 16.0) * 16.0)
+
+func _clamp_layout_position(kind: String, point: Vector2) -> Vector2:
+	match kind:
+		"house":
+			return Vector2(clampf(point.x, 24.0, WORLD_SIZE.x - HOUSE_SIZE.x - 24.0), clampf(point.y, 160.0, 535.0))
+		"field":
+			return Vector2(clampf(point.x, 40.0, WORLD_SIZE.x - field_area.size.x - 40.0), clampf(point.y, 40.0, 845.0 - field_area.size.y - 16.0))
+		"woodlot":
+			return Vector2(clampf(point.x, 40.0, WORLD_SIZE.x - woodlot_area.size.x - 40.0), clampf(point.y, 40.0, 845.0 - woodlot_area.size.y - 16.0))
+		"well":
+			return Vector2(clampf(point.x, 64.0, WORLD_SIZE.x - 64.0), clampf(point.y, 80.0, 760.0))
+		"market":
+			return Vector2(clampf(point.x, 64.0, WORLD_SIZE.x - 64.0), clampf(point.y, 80.0, 760.0))
+	return point
+
+func _layout_bounds(kind: String, index: int, point: Vector2) -> Rect2:
+	match kind:
+		"house":
+			return Rect2(point, HOUSE_SIZE)
+		"field":
+			return Rect2(point, field_area.size)
+		"woodlot":
+			return Rect2(point, woodlot_area.size)
+		"well":
+			return Rect2(point - Vector2(48.0, 56.0), Vector2(96.0, 112.0))
+		"market":
+			return Rect2(point - Vector2(58.0, 44.0), Vector2(116.0, 88.0))
+	return Rect2(point, Vector2.ZERO)
+
+func _layout_position_overlaps(kind: String, index: int, point: Vector2) -> bool:
+	var candidate := _layout_bounds(kind, index, point).grow(8.0)
+	for home_id in range(2):
+		if kind == "house" and index == home_id:
+			continue
+		if candidate.intersects(Rect2(house_origins[home_id], HOUSE_SIZE)):
+			return true
+	if kind != "field" and candidate.intersects(field_area):
+		return true
+	if kind != "woodlot" and candidate.intersects(woodlot_area):
+		return true
+	if kind != "well" and candidate.intersects(_layout_bounds("well", 0, well_position)):
+		return true
+	if kind != "market" and candidate.intersects(_layout_bounds("market", 0, market_position)):
+		return true
+	return false
+
+func _apply_layout_position(kind: String, index: int, point: Vector2) -> void:
+	var previous := Vector2.ZERO
+	var old_bounds := Rect2()
+	match kind:
+		"house":
+			previous = house_origins[index]
+			old_bounds = Rect2(previous, HOUSE_SIZE).grow(12.0)
+			house_origins[index] = point
+			_shift_people_with_house(index, old_bounds, point - previous)
+		"field":
+			previous = field_area.position
+			old_bounds = field_area
+			field_area.position = point
+			_shift_people_with_site("food", old_bounds, point - previous)
+		"woodlot":
+			previous = woodlot_area.position
+			old_bounds = woodlot_area
+			woodlot_area.position = point
+			_shift_people_with_site("wood", old_bounds, point - previous)
+		"well":
+			previous = well_position
+			old_bounds = _layout_bounds("well", 0, previous)
+			well_position = point
+			_shift_people_with_site("water", old_bounds, point - previous)
+		"market":
+			previous = market_position
+			old_bounds = _layout_bounds("market", 0, previous)
+			market_position = point
+			_shift_people_with_site("market", old_bounds, point - previous)
+	if not dragged_layout_object.is_empty():
+		dragged_layout_object.position = point
+
+func _shift_people_with_house(home_id: int, old_bounds: Rect2, offset: Vector2) -> void:
+	for resident_index in range(residents.size()):
+		var person: Dictionary = residents[resident_index]
+		var position: Vector2 = person.position
+		if old_bounds.has_point(position):
+			person.position = position + offset
+			person.target = Vector2(person.target) + offset
+			var route: Array = person.route
+			for point_index in range(route.size()):
+				route[point_index] = Vector2(route[point_index]) + offset
+			person.route = route
+		elif int(person.home) == home_id and String(person.action) in ["Returning home", "Heading home", "Going to sleep"]:
+			var home := _home_rect(home_id)
+			_route_home(resident_index, Vector2(home.position.x + HOUSE_SIZE.x * 0.5, home.position.y + 250.0))
+
+func _shift_people_with_site(route_kind: String, old_bounds: Rect2, offset: Vector2) -> void:
+	var actions := {
+		"food": "Working the field",
+		"water": "Collecting water",
+		"wood": "Cutting firewood",
+		"market": "Selling surplus at market"
+	}
+	for person in residents:
+		if String(person.route_kind) != route_kind:
+			continue
+		if String(person.mode) == "work" or String(person.mode) == "sell":
+			if old_bounds.grow(40.0).has_point(person.position):
+				person.position = Vector2(person.position) + offset
+				person.target = Vector2(person.target) + offset
+		elif String(person.mode) == "moving" and String(person.action) == String(actions[route_kind]):
+			var route: Array = person.route
+			if route.size() >= 3:
+				var branch_index := route.size() - 3
+				route[branch_index] = Vector2(route[branch_index]) + Vector2(offset.x, 0.0)
+				route[branch_index + 1] = Vector2(route[branch_index + 1]) + offset
+				route[branch_index + 2] = Vector2(route[branch_index + 2]) + offset
+				person.route = route
+				var route_index := int(person.route_index)
+				if route_index >= branch_index:
+					person.target = route[route_index]
+
 func _select_home(home_id: int) -> void:
 	selected_home = home_id
 	auto_camera = false
@@ -649,6 +931,7 @@ func _update_button_states() -> void:
 	_set_button_active(button_home_one, not auto_camera and selected_home == 0)
 	_set_button_active(button_home_two, not auto_camera and selected_home == 1)
 	_set_button_active(button_auto, auto_camera)
+	_set_button_active(button_layout, layout_mode)
 	_set_button_active(button_pause, paused)
 
 func _set_button_active(button: Button, active: bool) -> void:
@@ -673,7 +956,10 @@ func _refresh_ui() -> void:
 		int(stocks.food), int(stocks.water), int(stocks.wood), _total_coins()
 	]
 	var focus_name := "HOME 01" if selected_home == 0 else "HOME 02"
-	ui_status.text = ("AUTO VIEW" if auto_camera else focus_name) + ("   /   PAUSED" if paused else "")
+	if layout_mode:
+		ui_status.text = "EDIT MAP   /   DRAG TO MOVE   /   DONE TO RESUME"
+	else:
+		ui_status.text = ("AUTO VIEW" if auto_camera else focus_name) + ("   /   PAUSED" if paused else "")
 	var lines: Array[String] = []
 	for person in residents:
 		lines.append("%s   %s   H %02d  T %02d  E %02d   %d coins" % [
@@ -717,6 +1003,8 @@ func _draw() -> void:
 		_draw_resident(residents[resident_index], resident_index)
 	_draw_night_tint()
 	_draw_evening_lights()
+	if layout_mode:
+		_draw_layout_guides()
 
 func _draw_terrain() -> void:
 	draw_rect(Rect2(-100, -100, WORLD_SIZE.x + 200, WORLD_SIZE.y + 200), Color("#778b6b"))
@@ -732,16 +1020,18 @@ func _draw_terrain() -> void:
 				draw_rect(Rect2(point, Vector2(size + 2.0, 2.0)), tone.darkened(0.04))
 			2:
 				draw_rect(Rect2(point, Vector2(2.0, 2.0)), tone.lightened(0.05))
-	# Shared path and yard
+	# The street and its house approaches stay connected as the layout changes.
 	draw_rect(Rect2(0, 845, WORLD_SIZE.x, 42), Color("#c3b28e"))
-	draw_rect(Rect2(800, 410, 115, 470), Color("#c3b28e"))
-	draw_rect(Rect2(800, 410, 430, 70), Color("#b4a27e"))
-	draw_rect(Rect2(820, 420, 385, 48), Color("#cbbb98"))
-	# Packed-earth lanes lead from the main road to each place where people work.
-	draw_rect(Rect2(452, 365, 56, 505), Color("#b7a47f"))
-	draw_rect(Rect2(1467, 365, 56, 505), Color("#b7a47f"))
-	draw_rect(Rect2(842, 335, 56, 85), Color("#b7a47f"))
-	draw_rect(Rect2(842, 477, 56, 36), Color("#b7a47f"))
+	for home_id in range(2):
+		var door_x: float = house_origins[home_id].x + HOUSE_SIZE.x * 0.5
+		var house_bottom: float = house_origins[home_id].y + HOUSE_SIZE.y
+		draw_rect(Rect2(door_x - 25.0, house_bottom - 3.0, 50.0, 866.0 - house_bottom + 3.0), Color("#b7a47f"))
+	# Each work lane follows its destination when moved in Edit Map.
+	for route_kind in ["food", "wood", "water", "market"]:
+		var road_x := _work_road_x(route_kind)
+		var top_y := _work_path_top_y(route_kind)
+		draw_rect(Rect2(road_x - 24.0, top_y, 48.0, 866.0 - top_y), Color("#b7a47f"))
+		draw_rect(Rect2(road_x - 21.0, top_y, 2.0, 866.0 - top_y), Color("#c9b793"))
 	# Small scattered stones and worn earth make the roads read as village tracks, not marked lanes.
 	for stone in range(44):
 		var x := float((stone * 157 + 29) % int(WORLD_SIZE.x - 8))
@@ -750,22 +1040,21 @@ func _draw_terrain() -> void:
 		var stone_color := Color("#ab9a79") if stone % 2 == 0 else Color("#d1c09d")
 		draw_rect(Rect2(x, y, width, 2.0), stone_color)
 		draw_rect(Rect2(x + 1.0, y, maxf(1.0, width - 2.0), 1.0), Color("#dfd0ad"))
-	for stone in range(25):
-		var y := 420.0 + float((stone * 67) % 435)
-		var x := 804.0 + float((stone * 43) % 100)
-		var size := 2.0 + float(stone % 2)
-		draw_rect(Rect2(x, y, size, 4.0 + float(stone % 3)), Color("#b5a27e"))
-	for stone in range(20):
-		var y := 385.0 + float((stone * 53) % 455)
-		var left_x := 454.0 + float((stone * 31) % 46)
-		var right_x := 1469.0 + float((stone * 37) % 46)
-		draw_rect(Rect2(left_x, y, 3.0, 4.0), Color("#c5b18a"))
-		draw_rect(Rect2(right_x, y + 13.0, 3.0, 4.0), Color("#ad9a78"))
-	# Worn doorstep landings bridge each door to the shared road.
+	for route_kind in ["food", "wood", "water", "market"]:
+		var road_x := _work_road_x(route_kind)
+		var top_y := _work_path_top_y(route_kind)
+		var path_height := maxf(1.0, 866.0 - top_y)
+		for stone in range(18):
+			var y := top_y + float((stone * 71) % int(path_height))
+			var x := road_x - 20.0 + float((stone * 29) % 40)
+			var stone_tone := Color("#c5b18a") if stone % 2 == 0 else Color("#ad9a78")
+			draw_rect(Rect2(x, y, 3.0, 4.0), stone_tone)
+	# A short landing carries each doorstep into the street.
 	for home_id in range(2):
-		var door_x: float = float(HOUSE_ORIGINS[home_id].x) + HOUSE_SIZE.x * 0.5
-		draw_rect(Rect2(door_x - 25.0, 828.0, 50.0, 19.0), Color("#b6a27e"))
-		draw_rect(Rect2(door_x - 18.0, 834.0, 36.0, 7.0), Color("#cabb98"))
+		var door_x: float = house_origins[home_id].x + HOUSE_SIZE.x * 0.5
+		var house_bottom: float = house_origins[home_id].y + HOUSE_SIZE.y
+		draw_rect(Rect2(door_x - 25.0, house_bottom - 3.0, 50.0, 18.0), Color("#b6a27e"))
+		draw_rect(Rect2(door_x - 18.0, house_bottom + 2.0, 36.0, 7.0), Color("#cabb98"))
 	# A few worn grass edges soften the broad packed-earth junction.
 	for tuft in [Vector2(790, 475), Vector2(795, 492), Vector2(918, 478), Vector2(920, 500), Vector2(786, 690), Vector2(918, 726)]:
 		draw_rect(Rect2(tuft, Vector2(6, 2)), Color("#82966e"))
@@ -802,61 +1091,82 @@ func _draw_evening_lights() -> void:
 
 func _draw_work_areas() -> void:
 	# Furrowed crop field
-	draw_rect(Rect2(FIELD_AREA.position - Vector2(10, 10), FIELD_AREA.size + Vector2(20, 20)), Color("#67543c"))
-	draw_rect(FIELD_AREA, Color("#94774e"))
+	draw_rect(Rect2(field_area.position - Vector2(10, 10), field_area.size + Vector2(20, 20)), Color("#67543c"))
+	draw_rect(field_area, Color("#94774e"))
 	# Low split-rail edging gives the crop plot a clear, hand-built boundary.
 	for post in range(11):
-		var x := FIELD_AREA.position.x - 13.0 + float(post) * 37.0
-		draw_rect(Rect2(x, FIELD_AREA.position.y - 15.0, 4.0, 10.0), Color("#73543a"))
-		draw_rect(Rect2(x, FIELD_AREA.end.y + 5.0, 4.0, 10.0), Color("#73543a"))
+		var x := field_area.position.x - 13.0 + float(post) * 37.0
+		draw_rect(Rect2(x, field_area.position.y - 15.0, 4.0, 10.0), Color("#73543a"))
+		draw_rect(Rect2(x, field_area.end.y + 5.0, 4.0, 10.0), Color("#73543a"))
 		if post < 10:
-			draw_rect(Rect2(x + 3.0, FIELD_AREA.position.y - 12.0, 34.0, 3.0), Color("#9a7650"))
-			draw_rect(Rect2(x + 3.0, FIELD_AREA.end.y + 8.0, 34.0, 3.0), Color("#9a7650"))
+			draw_rect(Rect2(x + 3.0, field_area.position.y - 12.0, 34.0, 3.0), Color("#9a7650"))
+			draw_rect(Rect2(x + 3.0, field_area.end.y + 8.0, 34.0, 3.0), Color("#9a7650"))
 	for row in range(6):
-		var y := FIELD_AREA.position.y + 18 + row * 32
-		draw_line(Vector2(FIELD_AREA.position.x, y), Vector2(FIELD_AREA.end.x, y), Color("#c09a64"), 4.0)
+		var y := field_area.position.y + 18 + row * 32
+		draw_line(Vector2(field_area.position.x, y), Vector2(field_area.end.x, y), Color("#c09a64"), 4.0)
 		for column in range(8):
-			var x := FIELD_AREA.position.x + 18 + column * 40
+			var x := field_area.position.x + 18 + column * 40
 			_draw_crop(Vector2(x, y - 13), row + column)
 	# Woodlot and stacked logs
-	for point in [Vector2(1435, 195), Vector2(1510, 160), Vector2(1585, 205), Vector2(1460, 300), Vector2(1590, 330)]:
+	var wood_origin := woodlot_area.position
+	var wood_end := woodlot_area.end
+	for point in [wood_origin + Vector2(45, 50), wood_origin + Vector2(120, 15), wood_origin + Vector2(195, 60), wood_origin + Vector2(70, 155), wood_origin + Vector2(200, 185)]:
 		_draw_tree(point)
-	draw_rect(Rect2(1415, 370, 155, 25), Color("#604a34"))
+	draw_rect(Rect2(wood_origin.x + 25.0, wood_end.y - 20.0, 155.0, 25.0), Color("#604a34"))
 	for log_index in range(5):
-		draw_rect(Rect2(1425 + log_index * 27, 373, 21, 15), Color("#9b754d"))
-		draw_rect(Rect2(1428 + log_index * 27, 375, 4, 10), Color("#c29a67"))
+		draw_rect(Rect2(wood_origin.x + 35.0 + log_index * 27.0, wood_end.y - 17.0, 21, 15), Color("#9b754d"))
+		draw_rect(Rect2(wood_origin.x + 38.0 + log_index * 27.0, wood_end.y - 15.0, 4, 10), Color("#c29a67"))
 	# Well
-	draw_rect(Rect2(WELL_POSITION - Vector2(32, 27), Vector2(64, 57)), Color("#564d3c"))
-	draw_rect(Rect2(WELL_POSITION - Vector2(23, 18), Vector2(46, 38)), Color("#42696a"))
-	draw_rect(Rect2(WELL_POSITION - Vector2(27, 23), Vector2(54, 7)), Color("#c1ad83"))
-	draw_line(WELL_POSITION + Vector2(-18, -45), WELL_POSITION + Vector2(-18, -17), Color("#584530"), 6.0)
-	draw_line(WELL_POSITION + Vector2(18, -45), WELL_POSITION + Vector2(18, -17), Color("#584530"), 6.0)
-	draw_line(WELL_POSITION + Vector2(-20, -44), WELL_POSITION + Vector2(20, -44), Color("#876a49"), 5.0)
-	# Berry bushes
-	for point in [Vector2(720, 225), Vector2(760, 275), Vector2(705, 320), Vector2(755, 345)]:
+	draw_rect(Rect2(well_position - Vector2(32, 27), Vector2(64, 57)), Color("#564d3c"))
+	draw_rect(Rect2(well_position - Vector2(23, 18), Vector2(46, 38)), Color("#42696a"))
+	draw_rect(Rect2(well_position - Vector2(27, 23), Vector2(54, 7)), Color("#c1ad83"))
+	draw_line(well_position + Vector2(-18, -45), well_position + Vector2(-18, -17), Color("#584530"), 6.0)
+	draw_line(well_position + Vector2(18, -45), well_position + Vector2(18, -17), Color("#584530"), 6.0)
+	draw_line(well_position + Vector2(-20, -44), well_position + Vector2(20, -44), Color("#876a49"), 5.0)
+	# Berry bushes sit beside the field wherever it is placed.
+	for point in [field_area.position + Vector2(field_area.size.x + 55.0, 65.0), field_area.position + Vector2(field_area.size.x + 95.0, 115.0), field_area.position + Vector2(field_area.size.x + 40.0, 160.0), field_area.position + Vector2(field_area.size.x + 90.0, 185.0)]:
 		_draw_bush(point)
 	# A timber chopping block and scattered chips make the wood worksite readable.
-	draw_rect(Rect2(1630, 347, 34, 13), Color("#6d5037"))
-	draw_rect(Rect2(1634, 345, 26, 10), Color("#a17a4e"))
-	draw_rect(Rect2(1638, 347, 4, 6), Color("#d2b27d"))
-	for chip in [Vector2(1622, 365), Vector2(1666, 356), Vector2(1628, 342)]:
+	draw_rect(Rect2(wood_origin.x + 240.0, wood_origin.y + 202.0, 34, 13), Color("#6d5037"))
+	draw_rect(Rect2(wood_origin.x + 244.0, wood_origin.y + 200.0, 26, 10), Color("#a17a4e"))
+	draw_rect(Rect2(wood_origin.x + 248.0, wood_origin.y + 202.0, 4, 6), Color("#d2b27d"))
+	for chip in [wood_origin + Vector2(232, 220), wood_origin + Vector2(276, 211), wood_origin + Vector2(238, 197)]:
 		draw_rect(Rect2(chip, Vector2(5, 2)), Color("#d0af78"))
 
 func _draw_home(home_id: int) -> void:
 	var home := _home_rect(home_id)
 	var tint := Color("#ffffff") if home_id == 0 else Color("#f3f1e9")
 	draw_texture_rect(HOME_INTERIOR, home, false, tint)
-	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(home.position.x + 173.0, home.position.y - 19.0), "HOME 0%d" % (home_id + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#f3ead0"))
+	if not layout_mode:
+		var font := ThemeDB.fallback_font
+		draw_string(font, Vector2(home.position.x + 173.0, home.position.y - 19.0), "HOME 0%d" % (home_id + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#f3ead0"))
 
 func _draw_market() -> void:
-	if int(sim_minutes / 60.0) < 8 or int(sim_minutes / 60.0) >= 18:
+	if not layout_mode and (int(sim_minutes / 60.0) < 8 or int(sim_minutes / 60.0) >= 18):
 		return
-	draw_rect(Rect2(MARKET_POSITION - Vector2(44, 16), Vector2(88, 44)), Color("#654c36"))
-	draw_rect(Rect2(MARKET_POSITION - Vector2(51, 27), Vector2(102, 14)), Color("#8c5447"))
-	draw_rect(Rect2(MARKET_POSITION - Vector2(36, 13), Vector2(72, 35)), Color("#c9b27e"))
-	draw_rect(Rect2(MARKET_POSITION + Vector2(-8, -8), Vector2(16, 21)), Color("#edc24e"))
-	draw_string(ThemeDB.fallback_font, MARKET_POSITION + Vector2(-44, 43), "TRADER", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f4ead3"))
+	draw_rect(Rect2(market_position - Vector2(44, 16), Vector2(88, 44)), Color("#654c36"))
+	draw_rect(Rect2(market_position - Vector2(51, 27), Vector2(102, 14)), Color("#8c5447"))
+	draw_rect(Rect2(market_position - Vector2(36, 13), Vector2(72, 35)), Color("#c9b27e"))
+	draw_rect(Rect2(market_position + Vector2(-8, -8), Vector2(16, 21)), Color("#edc24e"))
+	if not layout_mode:
+		draw_string(ThemeDB.fallback_font, market_position + Vector2(-44, 43), "TRADER", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f4ead3"))
+
+func _draw_layout_guides() -> void:
+	var objects: Array[Dictionary] = []
+	for home_id in range(2):
+		objects.append({"kind": "house", "index": home_id, "position": house_origins[home_id], "label": "HOME 0%d" % (home_id + 1)})
+	objects.append({"kind": "field", "index": 0, "position": field_area.position, "label": "FIELD"})
+	objects.append({"kind": "woodlot", "index": 0, "position": woodlot_area.position, "label": "WOODLOT"})
+	objects.append({"kind": "well", "index": 0, "position": well_position, "label": "WELL"})
+	objects.append({"kind": "market", "index": 0, "position": market_position, "label": "TRADER"})
+	for item in objects:
+		var kind := String(item.kind)
+		var index := int(item.index)
+		var bounds := _layout_bounds(kind, index, Vector2(item.position))
+		var selected := not dragged_layout_object.is_empty() and String(dragged_layout_object.kind) == kind and int(dragged_layout_object.index) == index
+		var guide_color := Color("#f0d58f") if selected else Color("#d6d1b5")
+		draw_rect(bounds, guide_color, false, 2.0)
+		draw_string(ThemeDB.fallback_font, bounds.position + Vector2(3.0, -5.0), String(item.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, guide_color)
 
 func _draw_tree(point: Vector2) -> void:
 	draw_rect(Rect2(point + Vector2(-16, 13), Vector2(34, 9)), Color("#526a4d"))
