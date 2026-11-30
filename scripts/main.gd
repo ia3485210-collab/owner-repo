@@ -360,7 +360,7 @@ func _set_route(index: int, points: Array[Vector2]) -> void:
 func _set_outbound_route(index: int, destination: Vector2, route_kind: String) -> void:
 	var person: Dictionary = residents[index]
 	var home_id := int(person.home)
-	var door_x := HOUSE_ORIGINS[home_id].x + HOUSE_SIZE.x * 0.5
+	var door_x: float = float(HOUSE_ORIGINS[home_id].x) + HOUSE_SIZE.x * 0.5
 	var road_x := 860.0
 	var approach_y := 410.0
 	match route_kind:
@@ -390,7 +390,7 @@ func _set_outbound_route(index: int, destination: Vector2, route_kind: String) -
 func _route_home(index: int, destination: Vector2) -> void:
 	var person: Dictionary = residents[index]
 	var home_id := int(person.home)
-	var door_x := HOUSE_ORIGINS[home_id].x + HOUSE_SIZE.x * 0.5
+	var door_x: float = float(HOUSE_ORIGINS[home_id].x) + HOUSE_SIZE.x * 0.5
 	var route: Array[Vector2] = []
 	var route_kind := String(person.route_kind)
 	if route_kind == "visit":
