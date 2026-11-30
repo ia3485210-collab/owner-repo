@@ -74,7 +74,7 @@ func _make_resident(person_name: String, home_id: int, shirt: Color, bed_side: i
 		"bed_side": bed_side,
 		"position": start,
 		"target": start,
-		"facing": Vector2(0.0, 1.0),
+		"facing_x": 1.0,
 		"hunger": 20.0 + float(home_id * 5),
 		"thirst": 16.0 + float(bed_side * 5),
 		"energy": 86.0 - float(bed_side * 7),
@@ -237,10 +237,8 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 	var target: Vector2 = person.target
 	if pos.distance_to(target) > 3.0:
 		var direction := target - pos
-		if absf(direction.x) > absf(direction.y):
-			person.facing = Vector2(signf(direction.x), 0.0)
-		else:
-			person.facing = Vector2(0.0, signf(direction.y))
+		if absf(direction.x) > 3.0:
+			person.facing_x = signf(direction.x)
 		person.position = pos.move_toward(target, WALK_SPEED * real_delta * sim_speed)
 		return
 
@@ -704,12 +702,13 @@ func _seed_terrain_details() -> void:
 func _draw() -> void:
 	_draw_terrain()
 	_draw_work_areas()
-	_draw_night_tint()
 	for home_id in range(2):
 		_draw_home(home_id)
 	_draw_market()
 	for resident_index in range(residents.size()):
 		_draw_resident(residents[resident_index], resident_index)
+	_draw_night_tint()
+	_draw_evening_lights()
 
 func _draw_terrain() -> void:
 	draw_rect(Rect2(-100, -100, WORLD_SIZE.x + 200, WORLD_SIZE.y + 200), Color("#778b6b"))
@@ -735,22 +734,30 @@ func _draw_terrain() -> void:
 	draw_rect(Rect2(1467, 365, 56, 505), Color("#b7a47f"))
 	draw_rect(Rect2(842, 335, 56, 85), Color("#b7a47f"))
 	draw_rect(Rect2(842, 477, 56, 36), Color("#b7a47f"))
-	draw_rect(Rect2(459, 378, 3, 475), Color("#c9b793"))
-	draw_rect(Rect2(1474, 378, 3, 475), Color("#c9b793"))
-	draw_rect(Rect2(849, 348, 3, 56), Color("#c9b793"))
-	draw_rect(Rect2(849, 484, 3, 24), Color("#c9b793"))
-	# Uneven stepping stones make the village paths feel walked in.
-	for stone in range(26):
-		var x := float(stone) * 69.0 - 12.0
-		var offset := float((stone * 17) % 7) - 3.0
-		draw_rect(Rect2(x, 859.0 + offset, 31.0, 3.0), Color("#d6c7a7"))
-	for stone in range(8):
-		var y := 500.0 + float(stone) * 45.0
-		draw_rect(Rect2(846.0 + float((stone * 11) % 9), y, 24.0, 3.0), Color("#d5c5a3"))
-	for stone in range(10):
-		var y := 405.0 + float(stone) * 43.0
-		draw_rect(Rect2(464.0 + float((stone * 7) % 14), y, 26.0, 3.0), Color("#cabb99"))
-		draw_rect(Rect2(1480.0 + float((stone * 9) % 13), y, 26.0, 3.0), Color("#cabb99"))
+	# Small scattered stones and worn earth make the roads read as village tracks, not marked lanes.
+	for stone in range(44):
+		var x := float((stone * 157 + 29) % int(WORLD_SIZE.x - 8))
+		var y := 849.0 + float((stone * 19) % 35)
+		var width := 3.0 + float(stone % 3)
+		var stone_color := Color("#ab9a79") if stone % 2 == 0 else Color("#d1c09d")
+		draw_rect(Rect2(x, y, width, 2.0), stone_color)
+		draw_rect(Rect2(x + 1.0, y, maxf(1.0, width - 2.0), 1.0), Color("#dfd0ad"))
+	for stone in range(25):
+		var y := 420.0 + float((stone * 67) % 435)
+		var x := 804.0 + float((stone * 43) % 100)
+		var size := 2.0 + float(stone % 2)
+		draw_rect(Rect2(x, y, size, 4.0 + float(stone % 3)), Color("#b5a27e"))
+	for stone in range(20):
+		var y := 385.0 + float((stone * 53) % 455)
+		var left_x := 454.0 + float((stone * 31) % 46)
+		var right_x := 1469.0 + float((stone * 37) % 46)
+		draw_rect(Rect2(left_x, y, 3.0, 4.0), Color("#c5b18a"))
+		draw_rect(Rect2(right_x, y + 13.0, 3.0, 4.0), Color("#ad9a78"))
+	# Worn doorstep landings bridge each door to the shared road.
+	for home_id in range(2):
+		var door_x: float = float(HOUSE_ORIGINS[home_id].x) + HOUSE_SIZE.x * 0.5
+		draw_rect(Rect2(door_x - 25.0, 828.0, 50.0, 19.0), Color("#b6a27e"))
+		draw_rect(Rect2(door_x - 18.0, 834.0, 36.0, 7.0), Color("#cabb98"))
 	# A few worn grass edges soften the broad packed-earth junction.
 	for tuft in [Vector2(790, 475), Vector2(795, 492), Vector2(918, 478), Vector2(920, 500), Vector2(786, 690), Vector2(918, 726)]:
 		draw_rect(Rect2(tuft, Vector2(6, 2)), Color("#82966e"))
@@ -759,14 +766,31 @@ func _draw_terrain() -> void:
 		_draw_tree(point)
 
 func _draw_night_tint() -> void:
-	var hour := int(sim_minutes / 60.0)
+	var hour := sim_minutes / 60.0
 	var amount := 0.0
-	if hour >= 20 or hour < 5:
-		amount = 0.34
-	elif hour >= 18 or hour < 7:
-		amount = 0.18
+	if hour >= 21.0 or hour < 5.0:
+		amount = 0.30
+	elif hour >= 18.0:
+		amount = lerpf(0.0, 0.30, (hour - 18.0) / 3.0)
+	elif hour < 7.0:
+		amount = lerpf(0.30, 0.0, (hour - 5.0) / 2.0)
 	if amount > 0.0:
 		draw_rect(Rect2(-100, -100, WORLD_SIZE.x + 200, WORLD_SIZE.y + 200), Color(0.07, 0.10, 0.19, amount))
+
+func _draw_evening_lights() -> void:
+	var hour := int(sim_minutes / 60.0)
+	if hour < 18 and hour >= 6:
+		return
+	for home_id in range(2):
+		var home := _home_rect(home_id)
+		var window := home.position + Vector2(78.0, 64.0)
+		var hearth := home.position + Vector2(411.0, 130.0)
+		# Warm light sits inside the bedroom window and at the hearth after dusk.
+		draw_rect(Rect2(window + Vector2(-4.0, -4.0), Vector2(94.0, 54.0)), Color(0.93, 0.69, 0.36, 0.08))
+		draw_rect(Rect2(window + Vector2(5.0, 5.0), Vector2(76.0, 38.0)), Color(0.96, 0.76, 0.44, 0.16))
+		draw_rect(Rect2(hearth + Vector2(-8.0, -7.0), Vector2(38.0, 31.0)), Color(0.92, 0.55, 0.24, 0.12))
+		draw_rect(Rect2(hearth + Vector2(6.0, 7.0), Vector2(16.0, 13.0)), Color("#e9a34e"))
+		draw_rect(Rect2(hearth + Vector2(10.0, 3.0), Vector2(8.0, 10.0)), Color("#f0c66d"))
 
 func _draw_work_areas() -> void:
 	# Furrowed crop field
@@ -814,12 +838,6 @@ func _draw_home(home_id: int) -> void:
 	var home := _home_rect(home_id)
 	var tint := Color("#ffffff") if home_id == 0 else Color("#f3f1e9")
 	draw_texture_rect(HOME_INTERIOR, home, false, tint)
-	var hour := int(sim_minutes / 60.0)
-	if hour >= 18 or hour < 6:
-		var hearth := home.position + Vector2(411.0, 130.0)
-		draw_rect(Rect2(hearth + Vector2(-8.0, -7.0), Vector2(38.0, 31.0)), Color(0.92, 0.55, 0.24, 0.12))
-		draw_rect(Rect2(hearth + Vector2(6.0, 7.0), Vector2(16.0, 13.0)), Color("#e9a34e"))
-		draw_rect(Rect2(hearth + Vector2(10.0, 3.0), Vector2(8.0, 10.0)), Color("#f0c66d"))
 	var font := ThemeDB.fallback_font
 	draw_string(font, Vector2(home.position.x + 173.0, home.position.y - 19.0), "HOME 0%d" % (home_id + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#f3ead0"))
 
@@ -873,9 +891,8 @@ func _draw_resident(person: Dictionary, resident_index: int) -> void:
 		var walking := String(person.mode) == "moving" or p.distance_to(person.target) > 3.0
 		var frame := 1 if walking and int(floor(float(person.step) * 1.5)) % 2 == 0 else 0
 		var atlas_x := float(resident_index * 2 + frame) * 32.0
-		var facing: Vector2 = person.facing
-		var angle := atan2(facing.y, facing.x) - PI * 0.5
-		draw_set_transform(p, angle, Vector2.ONE)
+		var facing_scale := Vector2(-1.0, 1.0) if float(person.facing_x) < 0.0 else Vector2.ONE
+		draw_set_transform(p, 0.0, facing_scale)
 		draw_texture_rect_region(
 			RESIDENT_ATLAS,
 			Rect2(Vector2(-16, -48), Vector2(32, 48)),
