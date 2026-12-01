@@ -9,6 +9,7 @@ var well_position := Vector2(900, 360)
 var market_position := Vector2(900, 475)
 const STOCK_TARGETS := {"food": 14, "water": 10, "wood": 8}
 const WALK_SPEED := 78.0
+const GROUND_DEPTH_SCALE := 0.71
 const RESIDENT_ATLAS := preload("res://assets/residents.svg")
 const HOME_INTERIOR := preload("res://assets/open_home.svg")
 
@@ -369,8 +370,12 @@ func _start_home_routine(index: int) -> void:
 		person.action = "Washing up"
 		person.target = home.position + Vector2(370.0, 205.0)
 	elif float(person.energy) > 40.0 and randf() < 0.45:
-		person.action = "Using the phone"
-		person.target = home.position + Vector2(190.0, 224.0)
+		if randf() < 0.5:
+			person.action = "Using the phone in bed"
+			person.target = home.position + Vector2(122.0, 146.0)
+		else:
+			person.action = "Using the phone on the sofa"
+			person.target = home.position + Vector2(198.0, 215.0)
 	else:
 		person.action = "Tidying the home"
 		person.target = home.position + Vector2(295.0, 208.0)
@@ -774,7 +779,7 @@ func _update_camera(force: bool = false) -> void:
 		return
 	if layout_mode:
 		camera.zoom = Vector2.ONE * 0.64
-		camera.global_position = WORLD_SIZE * 0.5
+		camera.global_position = _project_ground_point(WORLD_SIZE * 0.5)
 		return
 	var focus := selected_home
 	if auto_camera:
@@ -801,9 +806,12 @@ func _update_camera(force: bool = false) -> void:
 	var desired_position := home_center if inside else home_center.lerp(observer.position, 0.42)
 	camera.zoom = Vector2.ONE * desired_zoom
 	if force:
-		camera.global_position = desired_position
+		camera.global_position = _project_ground_point(desired_position)
 	else:
-		camera.global_position = camera.global_position.lerp(desired_position, 0.08)
+		camera.global_position = camera.global_position.lerp(_project_ground_point(desired_position), 0.08)
+
+func _project_ground_point(point: Vector2) -> Vector2:
+	return Vector2(point.x, point.y * GROUND_DEPTH_SCALE)
 
 func _toggle_layout_mode() -> void:
 	if layout_mode:
@@ -856,7 +864,9 @@ func _reset_layout() -> void:
 	queue_redraw()
 
 func _layout_event_world_position(event_position: Vector2) -> Vector2:
-	return get_canvas_transform().affine_inverse() * event_position
+	var projected_position := get_canvas_transform().affine_inverse() * event_position
+	projected_position.y /= GROUND_DEPTH_SCALE
+	return projected_position
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not layout_mode:
@@ -1116,6 +1126,7 @@ func _seed_terrain_details() -> void:
 		})
 
 func _draw() -> void:
+	_set_ground_draw_transform()
 	_draw_terrain()
 	_draw_work_areas()
 	for home_id in range(2):
@@ -1127,6 +1138,10 @@ func _draw() -> void:
 	_draw_evening_lights()
 	if layout_mode:
 		_draw_layout_guides()
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+func _set_ground_draw_transform() -> void:
+	draw_set_transform_matrix(Transform2D(Vector2.RIGHT, Vector2(0.0, GROUND_DEPTH_SCALE), Vector2.ZERO))
 
 func _draw_terrain() -> void:
 	draw_rect(Rect2(-100, -100, WORLD_SIZE.x + 200, WORLD_SIZE.y + 200), Color("#778b6b"))
@@ -1261,7 +1276,10 @@ func _draw_home(home_id: int) -> void:
 	draw_texture_rect(HOME_INTERIOR, home, false, tint)
 	if not layout_mode:
 		var font := ThemeDB.fallback_font
-		draw_string(font, Vector2(home.position.x + 173.0, home.position.y - 19.0), "HOME 0%d" % (home_id + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#f3ead0"))
+		var title_position := Vector2(home.position.x + 173.0, home.position.y - 19.0)
+		draw_set_transform_matrix(Transform2D(Vector2.RIGHT, Vector2(0.0, 1.0 / GROUND_DEPTH_SCALE), _project_ground_point(title_position)))
+		draw_string(font, Vector2.ZERO, "HOME 0%d" % (home_id + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#f3ead0"))
+		_set_ground_draw_transform()
 
 func _draw_market() -> void:
 	if not layout_mode and (int(sim_minutes / 60.0) < 8 or int(sim_minutes / 60.0) >= 18):
@@ -1317,22 +1335,26 @@ func _draw_bush(point: Vector2) -> void:
 
 func _draw_resident(person: Dictionary, resident_index: int) -> void:
 	var p: Vector2 = person.position
+	var facing := -1.0 if float(person.facing_x) < 0.0 else 1.0
+	draw_set_transform_matrix(Transform2D(
+		Vector2(facing, 0.0),
+		Vector2(0.0, 1.0 / GROUND_DEPTH_SCALE),
+		_project_ground_point(p)
+	))
 	if bool(person.sleeping):
 		# From above, the sleeper is tucked under a quilt with only their face showing.
-		draw_rect(Rect2(p + Vector2(-19, -34), Vector2(38, 39)), Color("#514335"))
-		draw_rect(Rect2(p + Vector2(-16, -32), Vector2(32, 34)), Color("#65736b"))
-		draw_rect(Rect2(p + Vector2(-14, -30), Vector2(28, 29)), Color("#879184"))
-		draw_rect(Rect2(p + Vector2(-12, -40), Vector2(24, 10)), Color("#d1c4a5"))
-		draw_rect(Rect2(p + Vector2(-8, -38), Vector2(16, 6)), Color("#e1d7c2"))
-		draw_rect(Rect2(p + Vector2(-4, -35), Vector2(8, 3)), Color("#d5aa5a"))
-		draw_rect(Rect2(p + Vector2(-12, -20), Vector2(24, 2)), Color("#a9b09a"))
-		draw_rect(Rect2(p + Vector2(-2, -10), Vector2(4, 3)), Color("#758276"))
+		draw_rect(Rect2(Vector2(-19, -34), Vector2(38, 39)), Color("#514335"))
+		draw_rect(Rect2(Vector2(-16, -32), Vector2(32, 34)), Color("#65736b"))
+		draw_rect(Rect2(Vector2(-14, -30), Vector2(28, 29)), Color("#879184"))
+		draw_rect(Rect2(Vector2(-12, -40), Vector2(24, 10)), Color("#d1c4a5"))
+		draw_rect(Rect2(Vector2(-8, -38), Vector2(16, 6)), Color("#e1d7c2"))
+		draw_rect(Rect2(Vector2(-4, -35), Vector2(8, 3)), Color("#d5aa5a"))
+		draw_rect(Rect2(Vector2(-12, -20), Vector2(24, 2)), Color("#a9b09a"))
+		draw_rect(Rect2(Vector2(-2, -10), Vector2(4, 3)), Color("#758276"))
 	else:
 		var walking := String(person.mode) == "moving" or p.distance_to(person.target) > 3.0
 		var frame := 1 if walking and int(floor(float(person.step) * 1.5)) % 2 == 0 else 0
 		var atlas_x := float(resident_index * 2 + frame) * 32.0
-		var facing_scale := Vector2(-1.0, 1.0) if float(person.facing_x) < 0.0 else Vector2.ONE
-		draw_set_transform(p, 0.0, facing_scale)
 		draw_texture_rect_region(
 			RESIDENT_ATLAS,
 			Rect2(Vector2(-16, -48), Vector2(32, 48)),
@@ -1342,24 +1364,24 @@ func _draw_resident(person: Dictionary, resident_index: int) -> void:
 			_draw_work_prop(person)
 		elif String(person.mode) == "home_routine" or String(person.mode) == "morning":
 			_draw_home_activity(person)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var font := ThemeDB.fallback_font
 	if bool(person.sleeping):
-		draw_string(font, p + Vector2(17, -31), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#30382f"))
-		draw_string(font, p + Vector2(16, -32), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e2ddc7"))
-	draw_string(font, p + Vector2(-33, -47), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#30382f"))
-	draw_string(font, p + Vector2(-34, -48), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#eee8d7"))
+		draw_string(font, Vector2(17, -31), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#30382f"))
+		draw_string(font, Vector2(16, -32), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e2ddc7"))
+	draw_string(font, Vector2(-33, -47), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#30382f"))
+	draw_string(font, Vector2(-34, -48), String(person.name), HORIZONTAL_ALIGNMENT_LEFT, 76, 12, Color("#eee8d7"))
 	if String(person.speech) != "":
 		var speech_size := font.get_string_size(String(person.speech), HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
-		var bubble := Rect2(p + Vector2(-speech_size.x * 0.5 - 8.0, -75.0), Vector2(speech_size.x + 16.0, 21.0))
+		var bubble := Rect2(Vector2(-speech_size.x * 0.5 - 8.0, -75.0), Vector2(speech_size.x + 16.0, 21.0))
 		draw_rect(bubble, Color("#f2ead7"))
 		draw_rect(bubble, Color("#514a3c"), false, 1.0)
 		draw_string(font, bubble.position + Vector2(8.0, 15.0), String(person.speech), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#302e28"))
+	_set_ground_draw_transform()
 
 func _draw_home_activity(person: Dictionary) -> void:
 	var p := Vector2.ZERO
 	match String(person.action):
-		"Using the phone":
+		"Using the phone in bed", "Using the phone on the sofa":
 			# Tiny dark handset at the resident's hand.
 			draw_rect(Rect2(p + Vector2(10, -30), Vector2(5, 9)), Color("#292f32"))
 			draw_rect(Rect2(p + Vector2(11, -28), Vector2(3, 4)), Color("#9eb5a1"))
@@ -1371,6 +1393,13 @@ func _draw_home_activity(person: Dictionary) -> void:
 			# Small water glints near the wash basin.
 			draw_rect(Rect2(p + Vector2(14, -26), Vector2(3, 3)), Color("#d7e7d8"))
 			draw_rect(Rect2(p + Vector2(18, -21), Vector2(2, 2)), Color("#d7e7d8"))
+		"Getting ready":
+			# A folded towel at the hand marks the morning washroom stop.
+			draw_rect(Rect2(p + Vector2(10, -25), Vector2(9, 7)), Color("#e0ddc9"))
+			draw_rect(Rect2(p + Vector2(12, -23), Vector2(5, 2)), Color("#90a49a"))
+		"Waking up", "Waking up spouse":
+			# A small yawn mark gives the wake-up moment a distinct pose cue.
+			draw_arc(p + Vector2(13, -34), 3.0, 0.0, TAU, 8, Color("#e6dfcb"), 1.0)
 		"Preparing breakfast":
 			# A pan and rising steam make the breakfast task readable at a glance.
 			draw_rect(Rect2(p + Vector2(9, -27), Vector2(11, 7)), Color("#51483c"))
