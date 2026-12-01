@@ -22,6 +22,7 @@ var paused := false
 var auto_camera := false
 var selected_home := 0
 var warm_hearths := true
+var morning_routine_day: Array[int] = [0, 0]
 var event_messages: Array[String] = []
 var ui_clock: Label
 var ui_status: Label
@@ -296,7 +297,7 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 		person.position = pos.move_toward(target, WALK_SPEED * real_delta * sim_speed)
 		return
 
-	if String(person.mode) == "moving" or String(person.mode) == "eat" or String(person.mode) == "drink" or String(person.mode) == "rest" or String(person.mode) == "home_routine":
+	if String(person.mode) == "moving" or String(person.mode) == "eat" or String(person.mode) == "drink" or String(person.mode) == "rest" or String(person.mode) == "home_routine" or String(person.mode) == "morning":
 		var route: Array = person.route
 		var route_index := int(person.route_index)
 		if String(person.mode) == "moving" and route_index + 1 < route.size():
@@ -313,6 +314,10 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 		return
 
 	var hour := int(sim_minutes / 60.0)
+	var home_id := int(person.home)
+	if hour >= 6 and hour < 8 and morning_routine_day[home_id] != day_number:
+		_start_morning_routine(home_id)
+		return
 	if hour >= 21 or hour < 6 or float(person.energy) < 24.0:
 		_start_sleep(index)
 	elif float(person.thirst) > 69.0 and int(stocks.water) > 0:
@@ -329,6 +334,28 @@ func _update_resident(index: int, game_minutes: float, real_delta: float) -> voi
 		_start_neighbor_visit(index)
 	else:
 		_start_work(index)
+
+func _start_morning_routine(home_id: int) -> void:
+	morning_routine_day[home_id] = day_number
+	var first_index := home_id * 2
+	var cook_index := first_index + ((day_number + home_id) % 2)
+	var wake_index := first_index + (1 - ((day_number + home_id) % 2))
+	var home := _home_rect(home_id)
+	var bed := home.position + Vector2(122.0, 96.0)
+	var cook: Dictionary = residents[cook_index]
+	var sleeper: Dictionary = residents[wake_index]
+	cook.sleeping = false
+	cook.mode = "morning"
+	cook.action = "Waking up spouse"
+	cook.target = bed + Vector2(0.0, 8.0)
+	cook.speech = "Time to get up."
+	cook.speech_timer = 5.0
+	sleeper.sleeping = false
+	sleeper.mode = "morning"
+	sleeper.action = "Waking up"
+	sleeper.target = bed + Vector2(0.0, 8.0)
+	sleeper.speech = "Okay, I am up."
+	sleeper.speech_timer = 5.0
 
 func _start_home_routine(index: int) -> void:
 	var person: Dictionary = residents[index]
@@ -568,6 +595,9 @@ func _arrive_at_destination(index: int) -> void:
 	if mode == "home_routine":
 		person.timer = 10.0 if String(person.action) == "Washing up" else 16.0
 		return
+	if mode == "morning":
+		person.timer = 3.0 if String(person.action) in ["Waking up spouse", "Waking up"] else (18.0 if String(person.action) == "Preparing breakfast" else 12.0)
+		return
 	if mode == "moving" and (String(person.action) == "Returning home" or String(person.action) == "Heading home"):
 		var arrived_from_work := String(person.action) == "Returning home"
 		person.mode = "idle"
@@ -676,6 +706,36 @@ func _finish_activity(index: int) -> void:
 		person.mode = "idle"
 		person.action = "At home"
 		person.decision_delay = 20.0
+	elif mode == "morning":
+		var action := String(person.action)
+		var home_id := int(person.home)
+		var home := _home_rect(home_id)
+		if action == "Waking up spouse":
+			person.action = "Preparing breakfast"
+			person.target = home.position + Vector2(370.0, 132.0)
+		elif action == "Waking up":
+			person.action = "Getting ready"
+			person.target = home.position + Vector2(370.0, 205.0)
+		elif action == "Preparing breakfast":
+			var partner_index := home_id * 2 + (1 if index == home_id * 2 else 0)
+			if int(stocks.food) > 0:
+				stocks.food -= 1
+				person.hunger = maxf(0.0, float(person.hunger) - 28.0)
+				residents[partner_index].hunger = maxf(0.0, float(residents[partner_index].hunger) - 28.0)
+				_log_event("%s makes breakfast for the household." % String(person.name))
+				person.speech = "Breakfast is ready."
+				residents[partner_index].speech = "Coming!"
+				residents[partner_index].speech_timer = 5.0
+				person.speech_timer = 5.0
+			else:
+				_log_event("There is no food left for breakfast.")
+			person.mode = "idle"
+			person.action = "At home"
+			person.decision_delay = 24.0
+		else:
+			person.mode = "idle"
+			person.action = "At home"
+			person.decision_delay = 24.0
 	elif mode == "visit":
 		person.speech = ""
 		person.speech_timer = 0.0
@@ -1280,7 +1340,7 @@ func _draw_resident(person: Dictionary, resident_index: int) -> void:
 		)
 		if String(person.mode) == "work":
 			_draw_work_prop(person)
-		elif String(person.mode) == "home_routine":
+		elif String(person.mode) == "home_routine" or String(person.mode) == "morning":
 			_draw_home_activity(person)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var font := ThemeDB.fallback_font
@@ -1311,6 +1371,12 @@ func _draw_home_activity(person: Dictionary) -> void:
 			# Small water glints near the wash basin.
 			draw_rect(Rect2(p + Vector2(14, -26), Vector2(3, 3)), Color("#d7e7d8"))
 			draw_rect(Rect2(p + Vector2(18, -21), Vector2(2, 2)), Color("#d7e7d8"))
+		"Preparing breakfast":
+			# A pan and rising steam make the breakfast task readable at a glance.
+			draw_rect(Rect2(p + Vector2(9, -27), Vector2(11, 7)), Color("#51483c"))
+			draw_rect(Rect2(p + Vector2(11, -26), Vector2(7, 4)), Color("#d2a65e"))
+			draw_line(p + Vector2(12, -31), p + Vector2(10, -36), Color("#e7ddc2"), 1.0)
+			draw_line(p + Vector2(17, -31), p + Vector2(19, -36), Color("#e7ddc2"), 1.0)
 
 func _draw_work_prop(person: Dictionary) -> void:
 	var bob := sin(float(person.step) * 5.0) * 2.0
