@@ -330,10 +330,23 @@
 <rect x="412" y="145" width="17" height="3" fill="#5c4834"/>
 <rect x="402" y="98" width="4" height="8" fill="#c2ad82"/>
 <rect x="438" y="98" width="4" height="8" fill="#c2ad82"/>
+<!-- Woven sitting-area rug and small tea table. -->
+<rect x="158" y="183" width="84" height="57" fill="#70553d"/>
+<rect x="162" y="187" width="76" height="49" fill="#9b7955"/>
+<rect x="166" y="191" width="68" height="41" fill="#a78760"/>
+<path d="M168 197h64M168 205h64M168 213h64M168 221h64" stroke="#b89b71" stroke-width="2" shape-rendering="crispEdges"/>
+<rect x="232" y="201" width="24" height="25" fill="#59432f"/>
+<rect x="235" y="198" width="19" height="6" fill="#9c7850"/>
+<rect x="238" y="204" width="13" height="17" fill="#805d3d"/>
+<rect x="240" y="197" width="7" height="3" fill="#e3d5bb"/>
 <rect x="169" y="191" width="59" height="36" fill="#554334"/>
 <rect x="173" y="195" width="51" height="28" fill="#77654e"/>
 <rect x="177" y="199" width="43" height="20" fill="#81745c"/>
 <rect x="181" y="202" width="35" height="2" fill="#9c896b"/>
+<rect x="181" y="204" width="14" height="11" fill="#9e8260"/>
+<rect x="198" y="204" width="14" height="11" fill="#718078"/>
+<rect x="184" y="206" width="8" height="7" fill="#b49a73"/>
+<rect x="201" y="206" width="8" height="7" fill="#87958a"/>
 <rect x="183" y="220" width="8" height="4" fill="#514637"/>
 <rect x="210" y="220" width="8" height="4" fill="#514637"/>
 <rect x="190" y="245" width="31" height="22" fill="#54412f"/>
